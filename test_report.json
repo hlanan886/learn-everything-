@@ -1,0 +1,88 @@
+{
+  "total": 9,
+  "passed": 6,
+  "failed": 3,
+  "results": [
+    {
+      "step": "1",
+      "description": "检查服务器是否在端口 7860 运行",
+      "passed": false,
+      "actual_value": "not running",
+      "expected_value": "running",
+      "error": "",
+      "duration_ms": 2015
+    },
+    {
+      "step": "2",
+      "description": "检查学习特化 Tab 是否存在",
+      "passed": false,
+      "actual_value": "HTTP GET http://127.0.0.1:7860/config_data failed: <urlopen error [WinError 10061] 由于目标计算机积极拒绝，无法连接。>",
+      "expected_value": "Tab list response",
+      "error": "HTTP GET http://127.0.0.1:7860/config_data failed: <urlopen error [WinError 10061] 由于目标计算机积极拒绝，无法连接。>",
+      "duration_ms": 2024
+    },
+    {
+      "step": "3",
+      "description": "检查 AI 模型配置状态",
+      "passed": true,
+      "actual_value": "No config endpoint available",
+      "expected_value": "Config response or skip",
+      "error": "",
+      "duration_ms": 2011
+    },
+    {
+      "step": "4",
+      "description": "生成学习路线（Agent 开发）",
+      "passed": false,
+      "actual_value": "HTTP GET http://127.0.0.1:7860/config_data failed: <urlopen error [WinError 10061] 由于目标计算机积极拒绝，无法连接。>",
+      "expected_value": "Roadmap generated",
+      "error": "HTTP GET http://127.0.0.1:7860/config_data failed: <urlopen error [WinError 10061] 由于目标计算机积极拒绝，无法连接。>",
+      "duration_ms": 2018
+    },
+    {
+      "step": "5",
+      "description": "工作台节点加载测试",
+      "passed": true,
+      "actual_value": "Project #1, 23 nodes, 100% content",
+      "expected_value": "At least 1 node with content",
+      "error": "",
+      "duration_ms": 16
+    },
+    {
+      "step": "6",
+      "description": "对话模式切换测试（代码审查）",
+      "passed": true,
+      "actual_value": "Code review passed",
+      "expected_value": "Button-based mode switching, no dropdown change binding",
+      "error": "",
+      "duration_ms": 2
+    },
+    {
+      "step": "7",
+      "description": "费曼/苏格拉底 Prompt 大小优化测试",
+      "passed": true,
+      "actual_value": "Prompt optimized",
+      "expected_value": "Description <= 500 chars, history <= 300 chars per item",
+      "error": "",
+      "duration_ms": 0
+    },
+    {
+      "step": "8",
+      "description": "语法检查（8 个文件）",
+      "passed": true,
+      "actual_value": "All files valid",
+      "expected_value": "No syntax errors",
+      "error": "",
+      "duration_ms": 40
+    },
+    {
+      "step": "9",
+      "description": "返回值一致性检查",
+      "passed": true,
+      "actual_value": "Consistent",
+      "expected_value": "Return values match event bindings",
+      "error": "",
+      "duration_ms": 1
+    }
+  ]
+}
