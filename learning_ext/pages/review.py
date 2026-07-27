@@ -37,15 +37,17 @@ class ReviewPage(BasePage):
         self.current_card_id = gr.State(None)
         self.current_project_id = gr.State(None)
         self._user_id = gr.State("default")
+        self.shared_project = None
 
-    def on_building_ui(self):
+    def on_building_ui(self, shared_project=None):
         gr.Markdown(
             "# 🔄 间隔复习\n基于 FSRS v6 算法的艾宾浩斯记忆曲线复习。AI 从你学过的知识点提炼卡片，到期自动安排复习。"
         )
+        self.shared_project = shared_project
 
-        # ========== 顶部：项目选择 + 统计概览（参考 Anki 的 deck 选择器）==========
-        with gr.Row():
-            with gr.Column(scale=3):
+        # ========== 顶部：统计概览（项目选择器由父 Tab 提供）==========
+        if shared_project is None:
+            with gr.Row():
                 gr.Markdown("### 📚 选择学习项目")
                 self.project_selector = gr.Dropdown(
                     label="学习项目", choices=[], value=None, interactive=True,
@@ -54,6 +56,11 @@ class ReviewPage(BasePage):
                 self.refresh_project_btn = gr.Button(
                     "🔄 刷新项目列表", size="sm", variant="secondary"
                 )
+        else:
+            self.project_selector = shared_project
+            # 隐藏刷新按钮（由共享区域统一管理）
+
+        with gr.Row():
             with gr.Column(scale=2):
                 gr.Markdown("### 📊 今日复习概况")
                 self.stat_total = gr.Markdown("**总卡片数**：加载中...")
@@ -107,28 +114,23 @@ class ReviewPage(BasePage):
             inputs=[self.project_selector, self._user_id],
             outputs=outputs_main,
         )
-        # 复习页项目选择 → 持久化到 localStorage
+        # 复习页项目选择 → 持久化到共享项目选择器
         self.project_selector.change(
             fn=None,
             inputs=[],
             outputs=[],
-            js="""(val)=>{try{var s;try{s=JSON.parse(localStorage.getItem('le_state'))||{}}catch(e){s={}};s.review=s.review||{};s.review.project_id=val||null;localStorage.setItem('le_state',JSON.stringify(s))}catch(e){}}""",
+            js="""(val)=>{try{var s;try{s=JSON.parse(localStorage.getItem('le_state'))||{}}catch(e){s={}};s.review_quiz=s.review_quiz||{};s.review_quiz.project_id=val||null;s.review=s.review||{};s.review.project_id=val||null;localStorage.setItem('le_state',JSON.stringify(s))}catch(e){}}""",
         )
-        # 复习页当前卡片ID → 持久化（用于刷新后回到上次卡片）
-        self.current_card_id.change(
-            fn=None,
-            inputs=[],
-            outputs=[],
-            js="""(val)=>{try{var s;try{s=JSON.parse(localStorage.getItem('le_state'))||{}}catch(e){s={}};s.review=s.review||{};s.review.cardId=val||null;localStorage.setItem('le_state',JSON.stringify(s))}catch(e){}}""",
-        )
-        self.refresh_project_btn.click(
-            fn=self._load_projects_and_apply,
-            outputs=outputs_main,
-        ).then(
-            fn=self._refresh_stats,
-            inputs=[self.current_project_id, self._user_id],
-            outputs=[self.stat_total, self.stat_due, self.stat_new],
-        )
+        # Note: State has no .change() in Gradio 4.31
+        if not self.shared_project:
+            self.refresh_project_btn.click(
+                fn=self._load_projects_and_apply,
+                outputs=outputs_main,
+            ).then(
+                fn=self._refresh_stats,
+                inputs=[self.current_project_id, self._user_id],
+                outputs=[self.stat_total, self.stat_due, self.stat_new],
+            )
 
         # 卡片操作事件
         self.btn_load.click(
@@ -189,11 +191,12 @@ class ReviewPage(BasePage):
             outputs=[self.gen_card_status, self.stat_total, self.stat_due],
         )
 
-        # 页面加载时初始化
-        try:
-            self._app.app.load(fn=self._load_projects_and_apply, outputs=outputs_main)
-        except Exception as e:
-            logger.warning(f"复习 Tab 初始化事件注册失败: {e}")
+        # 页面加载时初始化（仅在非共享模式下）
+        if not self.shared_project:
+            try:
+                self.app.app.load(fn=self._load_projects_and_apply, outputs=outputs_main)
+            except Exception as e:
+                logger.warning(f"复习 Tab 初始化事件注册失败: {e}")
 
     def _load_projects_and_apply(self):
         """加载项目列表并返回初始状态。"""

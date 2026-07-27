@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 
 import gradio as gr
 from ktem.app import BasePage
@@ -489,7 +490,7 @@ class StudyWorkbenchPage(BasePage):
                     label="",
                     height=400,
                     show_label=False,
-                    type="messages",
+                    value=[],
                     elem_id="le-chatbot",
                 )
                 # 记忆激活提示标签
@@ -1682,9 +1683,6 @@ class StudyWorkbenchPage(BasePage):
 
             final_history = new_history + [{"role": "assistant", "content": reply}]
             yield final_history, mem_hint, final_history, "", gr.update(visible=False), ""
-
-            # 后台持久化对话（不阻塞 UI）
-            self._persist_chat(node_id, user_msg, reply, user_id=user_id, mode=chat_mode)
 
             # 后台持久化对话（不阻塞 UI）
             self._persist_chat(node_id, user_msg, reply, user_id=user_id, mode=chat_mode)

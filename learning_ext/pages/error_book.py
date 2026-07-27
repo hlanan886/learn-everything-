@@ -19,20 +19,27 @@ logger = logging.getLogger(__name__)
 class ErrorBookPage(BasePage):
     """错题本页面"""
 
-    def on_building_ui(self):
+    def on_building_ui(self, shared_project=None):
         gr.Markdown(
             "# ❌ 错题本\n"
             "集中展示所有答错的题目，支持按知识点分组查看。\n"
             "> 💡 错题数据来自测验和日常练习，点击「刷新」获取最新记录。"
         )
+        self.shared_project = shared_project
 
-        with gr.Row():
-            self.project_id = gr.Dropdown(
-                label="学习项目", choices=[], value=None, interactive=True, scale=3,
-                elem_id="le-errorbook-project-id",
-            )
-            self.refresh_proj_btn = gr.Button("🔄 刷新项目", scale=1)
-            self.refresh_btn = gr.Button("📋 刷新错题", variant="primary", scale=1)
+        if shared_project is None:
+            with gr.Row():
+                self.project_id = gr.Dropdown(
+                    label="学习项目", choices=[], value=None, interactive=True, scale=3,
+                    elem_id="le-errorbook-project-id",
+                )
+                self.refresh_proj_btn = gr.Button("🔄 刷新项目", scale=1)
+                self.refresh_btn = gr.Button("📋 刷新错题", variant="primary", scale=1)
+        else:
+            self.project_id = shared_project
+            # 刷新按钮放在共享区域
+            with gr.Row():
+                self.refresh_btn = gr.Button("📋 刷新错题", variant="primary")
 
         self.error_count_md = gr.Markdown("*暂无错题记录*")
 
@@ -48,20 +55,21 @@ class ErrorBookPage(BasePage):
             inputs=[self.project_id],
             outputs=[self.error_count_md, self.error_stats_md, self.error_list_md],
         )
-        self.refresh_proj_btn.click(
-            fn=self._load_projects, outputs=[self.project_id]
-        )
-        try:
-            self._app.app.load(fn=self._load_projects, outputs=[self.project_id])
-        except Exception as e:
-            logger.warning(f"错题本初始化事件注册失败: {e}")
+        if not shared_project:
+            self.refresh_proj_btn.click(
+                fn=self._load_projects, outputs=[self.project_id]
+            )
+            try:
+                self._app.app.load(fn=self._load_projects, outputs=[self.project_id])
+            except Exception as e:
+                logger.warning(f"错题本初始化事件注册失败: {e}")
 
-        # 错题本项目选择 → 持久化到 localStorage
+        # 错题本项目选择 → 持久化到共享项目选择器
         self.project_id.change(
             fn=None,
             inputs=[],
             outputs=[],
-            js="""(val)=>{try{var s;try{s=JSON.parse(localStorage.getItem('le_state'))||{}}catch(e){s={}};s.errorbook=s.errorbook||{};s.errorbook.project_id=val||null;localStorage.setItem('le_state',JSON.stringify(s))}catch(e){}}""",
+            js="""(val)=>{try{var s;try{s=JSON.parse(localStorage.getItem('le_state'))||{}}catch(e){s={}};s.review_quiz=s.review_quiz||{};s.review_quiz.project_id=val||null;s.errorbook=s.errorbook||{};s.errorbook.project_id=val||null;localStorage.setItem('le_state',JSON.stringify(s))}catch(e){}}""",
         )
 
     # ---- 业务函数 ----
@@ -93,8 +101,8 @@ class ErrorBookPage(BasePage):
             pid = int(project_id) if project_id else None
 
             with Session(engine) as session:
-                errors = get_error_attempts(session, user_id=user_id, project_id=pid, limit=100)
-                stats = get_error_stats(session, user_id=user_id, project_id=pid)
+                errors = get_error_attempts(session, user_id="default", project_id=pid, limit=100)
+                stats = get_error_stats(session, user_id="default", project_id=pid)
 
             # 错误计数
             total = stats.get("total", 0)

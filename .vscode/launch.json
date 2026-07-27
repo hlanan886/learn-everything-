@@ -1,0 +1,52 @@
+{
+    // VSCode 调试配置
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "名称": "Python 自动化测试调试",
+            "type": "python",
+            "request": "launch",
+            "module": "pydevd_pycharm",
+            "program": "${workspaceFolder}/automated_runner.py",
+            "console": "integratedTerminal",
+            "env": {
+                "PYTHONUNBUFFERED": "1",
+                "PYDEVD_DISABLE_PORT_CHECK": "1"
+            },
+            "stopOnEntry": false,
+            "justMyCode": true,
+            "subProcess": true,
+            "cwd": "${workspaceFolder}",
+            "args": [],
+            "debugOptions": [
+                "Wait on abnormal termination",
+                "Redirect console output to debug console"
+            ]
+        },
+        {
+            "名称": "调试单个测试文件",
+            "type": "python",
+            "request": "launch",
+            "module": "pytest",
+            "args": ["-s", "${file}"],
+            "console": "integratedTerminal",
+            "env": {
+                "PYTHONUNBUFFERED": "1"
+            },
+            "justMyCode": true,
+            "cwd": "${workspaceFolder}"
+        },
+        {
+            "名称": "使用自动化运行器调试",
+            "type": "python",
+            "request": "launch",
+            "program": "${workspaceFolder}/automated_runner.py",
+            "console": "integratedTerminal",
+            "env": {
+                "PYTHONUNBUFFERED": "1"
+            },
+            "justMyCode": true,
+            "cwd": "${workspaceFolder}"
+        }
+    ]
+}

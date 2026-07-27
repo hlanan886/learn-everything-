@@ -347,121 +347,27 @@ class LearningApp(KotaemonApp):
             pass
 
     def make(self):
-        markmap_js = """
-        <script>
-            window.markmap = {
-                /** @type AutoLoaderOptions */
-                autoLoader: {
-                    toolbar: true, // Enable toolbar
-                },
-            };
-        </script>
-        """
+        from pathlib import Path
+
+        # 获取当前脚本所在目录
+        _assets_dir = Path(__file__).parent / "assets"
+
+        # Read markmap configuration from external file
+        markmap_init_js = (_assets_dir / "markmap-init.js").read_text(encoding="utf-8")
+        markmap_script = f"<script>{markmap_init_js.strip()}</script>"
+
         # Tab + 各页状态持久化：刷新后恢复当前 tab 及其内部状态
-        state_persist_js = r"""
-(function(){
-var STORAGE_KEY='le_state';
-function loadState(){try{var raw=localStorage.getItem(STORAGE_KEY);return raw?JSON.parse(raw):{}}catch(e){return{}}}
-function saveState(data){try{var s=loadState();Object.assign(s,data);localStorage.setItem(STORAGE_KEY,JSON.stringify(s))}catch(e){}}
+        state_persist_js = (_assets_dir / "state_persist.js").read_text(encoding="utf-8")
+        state_persist_script = f"<script>{state_persist_js.strip()}</script>"
 
-// === 辅助：安全地给 Gradio 组件赋值并触发 change 事件 ===
-function setGradioValue(elemId, value){
-  try{
-    var el=document.getElementById(elemId);
-    if(!el)return;
-    // Gradio Dropdown/Slider 等组件通常把值存在 hidden input 或 data-value 属性上
-    var hidden=el.querySelector('input[type="hidden"], [data-testid*="i0"]');
-    if(hidden){hidden.value=value;hidden.dispatchEvent(new Event('change',{bubbles:true}))}
-    else{
-      //  fallback: 尝试找到可见的输入元素
-      var inp=el.querySelector('input:not([type="hidden"]), select, textarea');
-      if(inp){inp.value=value;inp.dispatchEvent(new Event('input',{bubbles:true}));inp.dispatchEvent(new Event('change',{bubbles:true}))}
-    }
-  }catch(e){}
-}
-
-// === 新手引导模态框（首次访问时弹出） ===
-(function(){
-  var ONBOARDING_KEY = 'le_onboarding_done';
-  if(localStorage.getItem(ONBOARDING_KEY)) return;
-
-  var overlay = document.createElement('div');
-  overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:9999;display:flex;align-items:center;justify-content:center;';
-  overlay.innerHTML = '<div style="background:#fff;border-radius:16px;padding:32px;max-width:500px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,0.2);text-align:center;">' +
-    '<h2 style="margin:0 0 8px;color:#4F46E5;">🎓 欢迎使用学习 Agent！</h2>' +
-    '<p style="color:#6B7280;margin:0 0 20px;">只需 4 步，开启你的学习之旅</p>' +
-    '<div style="text-align:left;margin-bottom:20px;">' +
-    '<p><strong>① ⚡ 配置 AI 模型</strong> — 填入 API Key（首次必做）</p>' +
-    '<p><strong>② 🎯 生成学习路线</strong> — 输入选题，AI 自动拆解知识点</p>' +
-    '<p><strong>③ 📚 开始学习</strong> — 在工作台逐个推进，标记掌握度</p>' +
-    '<p><strong>④ 🔄 复习 + 测验</strong> — FSRS 间隔重复 + AI 出题查漏补缺</p>' +
-    '</div>' +
-    '<button onclick="this.parentElement.parentElement.remove();localStorage.setItem(\'' + ONBOARDING_KEY + '\',\'1\');" style="background:linear-gradient(135deg,#4F46E5,#818CF8);color:white;border:none;padding:12px 32px;border-radius:8px;font-size:16px;font-weight:600;cursor:pointer;">🚀 开始学习！</button>' +
-    '</div>';
-  document.body.appendChild(overlay);
-  overlay.addEventListener('click', function(e){ if(e.target===overlay) overlay.remove(); });
-})();
-
-// === 页面加载时恢复 tab ===
-window.addEventListener('DOMContentLoaded',function(){
-  var s=loadState();
-  if(!s.tabId)return;
-  setTimeout(function(){
-    try{
-      // Gradio tabs 可能在 gradio-app 内部
-      var btns=document.querySelectorAll('#tabs > .tab-nav > button, gradio-app #tabs > .tab-nav > button');
-      btns.forEach(function(b){if(b.getAttribute('id')===s.tabId){b.click()}})
-    }catch(e){}
-  },300);
-
-  // === 恢复各 tab 内部状态（等 Gradio 完全渲染）===
-  setTimeout(function(){
-    try{
-      // 看板 - 项目选择
-      if(s.dashboard&&s.dashboard.project_id) setGradioValue('le-dashboard-project-id', s.dashboard.project_id);
-      // 复习页 - 项目选择
-      if(s.review&&s.review.project_id) setGradioValue('le-review-project-id', s.review.project_id);
-      // 测验页 - 项目选择、题目数、题型
-      if(s.quiz){
-        if(s.quiz.project_id) setGradioValue('le-quiz-project-id', s.quiz.project_id);
-        if(s.quiz.count!==undefined) setGradioValue('le-quiz-count', s.quiz.count);
-        if(s.quiz.qtype) setGradioValue('le-quiz-qtype', s.quiz.qtype);
-      }
-      // 错题本 - 项目选择
-      if(s.errorbook&&s.errorbook.project_id) setGradioValue('le-errorbook-project-id', s.errorbook.project_id);
-      // 工作台 - 项目选择、课程选择
-      if(s.workbench){
-        if(s.workbench.project_id) setGradioValue('le-workbench-project-id', s.workbench.project_id);
-        if(s.workbench.course) setGradioValue('le-workbench-course-id', s.workbench.course);
-      }
-    }catch(e){}
-  },1000);
-
-  // === 监听 tab 切换并保存 ===
-  var tabsEl=document.getElementById('tabs');
-  if(tabsEl){
-    new MutationObserver(function(){
-      var nav=tabsEl.querySelector('.tab-nav');
-      if(nav&&!tabsEl._le_bound){
-        tabsEl._le_bound=true;
-        nav.addEventListener('click',function(e){
-          var b=e.target.closest('button');
-          if(b)saveState({tabId:b.getAttribute('id')})
-        },true);
-      }
-    }).observe(tabsEl,{childList:true,subtree:true});
-  }
-});
-})();
-"""
         external_js = (
             "<script src='https://cdnjs.cloudflare.com/ajax/libs/tributejs/5.1.3/tribute.min.js'>"
-            f"{markmap_js}"
+            f"{markmap_script}"
             "<script src='https://cdn.jsdelivr.net/npm/markmap-autoloader@0.16'></script>"
             "<script src='https://cdn.jsdelivr.net/npm/minisearch@7.1.1/dist/umd/index.min.js'></script>"
             "</script>"
             "<link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/tributejs/5.1.3/tribute.css'/>"
-            f"<script>{state_persist_js}</script>"
+            f"{state_persist_script}"
         )
 
         with gr.Blocks(
@@ -508,7 +414,6 @@ window.addEventListener('DOMContentLoaded',function(){
         from ktem.pages.chat import ChatPage
         from learning_ext.pages import (
             DashboardPage,
-            ErrorBookPage,
             PathGeneratorPage,
             QuizPage,
             ReviewPage,
@@ -544,28 +449,77 @@ window.addEventListener('DOMContentLoaded',function(){
         ) as self._tabs["chat-tab"]:
             self.chat_page = ChatPage(self)
 
+        # ---- 合并：复习与测验 + 错题本 ----
         with gr.Tab(
-            "🔄 间隔复习",
-            elem_id="learning-review-tab",
-            id="learning-review-tab",
+            "🔄 复习与测验",
+            elem_id="learning-review-quiz-tab",
+            id="learning-review-quiz-tab",
             visible=visible,
             elem_classes=["fill-main-area-height", "scrollable"],
-        ) as self._tabs["learning-review-tab"]:
-            self.learning_review_page = ReviewPage(self)
-            self.learning_review_page.on_building_ui()
+        ) as self._tabs["learning-review-quiz-tab"]:
+            # 共享项目选择器（在子 Tab 外部）
+            gr.Markdown(
+                "### 📚 选择学习项目"
+            )
+            with gr.Row():
+                self.review_quiz_project = gr.Dropdown(
+                    label="学习项目", choices=[], value=None, interactive=True,
+                    elem_id="le-review-quiz-project-id",
+                    scale=3,
+                )
+                self.rq_refresh_btn = gr.Button(
+                    "🔄 刷新", size="sm", scale=1,
+                    elem_id="le-rq-refresh-btn",
+                )
+            self.rq_status = gr.Markdown("")
+
+            # 共享项目选择器加载函数
+            def _load_rq_projects():
+                try:
+                    from learning_ext.db.models import LearningProject
+                    from ktem.db.engine import engine as rq_engine
+                    from sqlmodel import Session, select
+                    with Session(rq_engine) as s:
+                        projs = list(
+                            s.exec(
+                                select(LearningProject)
+                                .order_by(LearningProject.id.desc())
+                                .limit(50)
+                            ).all()
+                        )
+                        choices = [
+                            (f"#{p.id} {p.title[:40]}", str(p.id)) for p in projs
+                        ]
+                        return gr.update(choices=choices, value=choices[0][1] if choices else None)
+                except Exception as e:
+                    logger.warning(f"复习与测验项目加载失败: {e}")
+                    return gr.update(choices=[], value=None)
+
+            self.rq_refresh_btn.click(fn=_load_rq_projects, outputs=[self.review_quiz_project])
+            try:
+                self.app.load(fn=_load_rq_projects, outputs=[self.review_quiz_project])
+            except Exception as e:
+                logger.warning(f"复习与测验初始化事件注册失败: {e}")
+
+            with gr.Tabs():
+                # --- 子 Tab 1: 间隔复习 ---
+                with gr.TabItem("🔄 间隔复习"):
+                    self.learning_review_page = ReviewPage(self)
+                    self.learning_review_page.on_building_ui(shared_project=self.review_quiz_project)
+
+                # --- 子 Tab 2: 查漏测验 ---
+                with gr.TabItem("📝 查漏测验"):
+                    self.learning_quiz_page = QuizPage(self)
+                    self.learning_quiz_page.on_building_ui(shared_project=self.review_quiz_project)
+
+                # --- 子 Tab 3: 错题本 ---
+                with gr.TabItem("❌ 错题本"):
+                    from learning_ext.pages.error_book import ErrorBookPage
+                    self.error_book_page = ErrorBookPage(self)
+                    self.error_book_page.on_building_ui(shared_project=self.review_quiz_project)
 
         with gr.Tab(
-            "📝 查漏测验",
-            elem_id="learning-quiz-tab",
-            id="learning-quiz-tab",
-            visible=visible,
-            elem_classes=["fill-main-area-height", "scrollable"],
-        ) as self._tabs["learning-quiz-tab"]:
-            self.learning_quiz_page = QuizPage(self)
-            self.learning_quiz_page.on_building_ui()
-
-        with gr.Tab(
-            "📊 学习看板",
+            "📈 学习看板",
             elem_id="learning-dashboard-tab",
             id="learning-dashboard-tab",
             visible=visible,
@@ -573,31 +527,6 @@ window.addEventListener('DOMContentLoaded',function(){
         ) as self._tabs["learning-dashboard-tab"]:
             self.learning_dashboard_page = DashboardPage(self)
             self.learning_dashboard_page.on_building_ui()
-
-        with gr.Tab(
-            "❌ 错题本",
-            elem_id="learning-errorbook-tab",
-            id="learning-errorbook-tab",
-            visible=visible,
-            elem_classes=["fill-main-area-height", "scrollable"],
-        ) as self._tabs["learning-errorbook-tab"]:
-            self.error_book_page = ErrorBookPage(self)
-            self.error_book_page.on_building_ui()
-
-    def _build_guide_tab(self, visible: bool):
-        from learning_ext.guide import build_guide_markdown
-
-        with gr.Tab(
-            "📖 使用指南",
-            elem_id="learning-guide-tab",
-            id="learning-guide-tab",
-            visible=visible,
-            elem_classes=["fill-main-area-height", "scrollable"],
-            render=True,  # 首页始终渲染，其他 Tab 懒加载
-        ) as self._tabs["learning-guide-tab"]:
-            # 尝试从 app 获取用户名
-            uid = getattr(getattr(self, "user_id", None), "value", "default") or "default"
-            gr.Markdown(build_guide_markdown(username=uid))
 
     def _register_extra_events(self):
         for page_attr in (
@@ -615,6 +544,12 @@ window.addEventListener('DOMContentLoaded',function(){
                     page.on_register_events()
                 except Exception as e:
                     logger.warning(f"{page_attr} 事件绑定失败: {e}")
+
+    def on_subscribe_public_events(self):
+        super().on_subscribe_public_events()
+
+    def on_register_events(self):
+        super().on_register_events()
 
     def ui(self):
         """重写 UI：精简 Tab 为中文 + 极简配置页替换复杂 Resources 页"""
@@ -635,13 +570,11 @@ window.addEventListener('DOMContentLoaded',function(){
 
             vis = True
 
-            # 1. 使用指南 (最先)
-            self._build_guide_tab(visible=vis)
-            # 2. 极简模型配置 (首次必配)
+            # 1. 极简模型配置 (首次必配)
             self._build_quick_setup_tab(visible=vis)
-            # 3-9. 学习特化功能 (路线/工作台/问答/复习/测验/看板/错题本)
+            # 2-7. 学习特化功能 (路线/工作台/问答/复习与测验/看板/资料库)
             self._build_learning_tabs(visible=vis)
-            # 11. 资料库 (最后管理资料)
+            # 8. 资料库 (最后管理资料)
             if len(self.index_manager.indices) == 1:
                 for index in self.index_manager.indices:
                     with gr.Tab(
@@ -675,9 +608,3 @@ window.addEventListener('DOMContentLoaded',function(){
             if KH_ENABLE_FIRST_SETUP_local:
                 with gr.Column(visible=False) as self.setup_page_wrapper:
                     self.setup_page = SetupPage(self)
-
-    def on_subscribe_public_events(self):
-        super().on_subscribe_public_events()
-
-    def on_register_events(self):
-        super().on_register_events()

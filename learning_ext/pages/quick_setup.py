@@ -199,9 +199,21 @@ class QuickSetupPage(BasePage):
 
     def on_building_ui(self):
         gr.Markdown("# ⚡ 模型快速配置")
-        gr.Markdown(
-            "> 这是使用本软件的**第一步**。只需选择服务商 + 填入 API Key，即可启用全部 AI 功能。"
-        )
+
+        # ---- 新手教程（折叠） ----
+        with gr.Accordion("📖 新手教程（30 秒上手）", open=False):
+            gr.Markdown(
+                """
+### 🎯 四步开启学习之旅
+
+1. **选服务商** → 推荐 DeepSeek（便宜好用），或智谱 GLM（免费额度）
+2. **填 API Key** → 复制粘贴即可，点「测试连接」验证
+3. **保存并启用** → 配置即刻生效，无需重启
+4. **去「🎯 学习路线」** → 输入选题，AI 帮你生成学习路线
+
+> 💡 详细功能说明请参考各 Tab 内的引导提示。
+"""
+            )
 
         current = _read_env()
         current_provider = "自定义 (OpenAI 兼容接口)"

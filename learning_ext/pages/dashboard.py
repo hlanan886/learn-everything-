@@ -69,6 +69,38 @@ class DashboardPage(BasePage):
             self.quality_trend_plot = gr.Plot(label="审计评分趋势")
             self.quality_refresh_btn = gr.Button("🔄 刷新趋势", size="sm")
 
+        # ---- 错题详情 ----
+        with gr.Accordion("📋 错题详情", open=False):
+            with gr.Row():
+                self.errorbook_project_id = gr.Dropdown(
+                    label="学习项目", choices=[], value=None, interactive=True, scale=3,
+                )
+                self.refresh_errorbook_btn = gr.Button(
+                    "🔄 刷新", size="sm", scale=1
+                )
+            self.error_count_md = gr.Markdown("*暂无错题记录*")
+            with gr.Accordion("📊 错题统计", open=False):
+                self.error_stats_md = gr.Markdown("")
+            gr.Markdown("---\n### 📝 错题列表")
+            self.error_list_md = gr.Markdown("*点击「刷新」查看*")
+
+        # ---- 批量审计 ----
+        with gr.Accordion("🔧 批量审计", open=False):
+            gr.Markdown(
+                "对已有项目执行路线完整性审计并批量重生成课程内容。"
+                "可输入单个 ID、多个 ID（逗号/空格分隔），或留空审计全部项目。"
+            )
+            with gr.Row():
+                self.audit_project_id = gr.Textbox(
+                    label="项目 ID（留空=全部）",
+                    placeholder="例如：3 或 3,5,8",
+                    lines=1,
+                )
+                self.audit_project_btn = gr.Button(
+                    "🧭 审计并重生成该项目", variant="primary"
+                )
+            self.audit_project_output = gr.Markdown("")
+
         # ---- 系统健康 ----
         with gr.Accordion("🔧 系统健康", open=False):
             self.health_md = gr.Markdown("")
@@ -180,6 +212,31 @@ class DashboardPage(BasePage):
             inputs=[],
             outputs=[self.clear_status],
             js="""()=>{try{localStorage.removeItem('le_state');return '✅ 已清除所有本地缓存状态，刷新页面后生效'}catch(e){return '❌ 清除失败'}}""",
+        )
+
+        # ---- 错题详情事件 ----
+        errorbook_outputs = [
+            self.error_count_md, self.error_stats_md, self.error_list_md,
+        ]
+        self.refresh_errorbook_btn.click(
+            fn=self._load_errors,
+            inputs=[self.errorbook_project_id],
+            outputs=errorbook_outputs,
+        )
+
+        # 看板项目选择 → 持久化到 localStorage（错题本项目）
+        self.errorbook_project_id.change(
+            fn=None,
+            inputs=[],
+            outputs=[],
+            js="""(val)=>{try{var s;try{s=JSON.parse(localStorage.getItem('le_state'))||{}}catch(e){s={}};s.errorbook=s.errorbook||{};s.errorbook.project_id=val||null;localStorage.setItem('le_state',JSON.stringify(s))}catch(e){}}""",
+        )
+
+        # ---- 批量审计事件 ----
+        self.audit_project_btn.click(
+            fn=self._handle_audit_project,
+            inputs=[self.audit_project_id],
+            outputs=[self.audit_project_output, self.status],
         )
 
     def _seed_demo_data(self):
@@ -581,6 +638,59 @@ class DashboardPage(BasePage):
             logger.exception("导出 Anki 失败")
             return "", f"❌ {e}"
 
+    @staticmethod
+    def _load_errors(project_id):
+        """加载错题列表（复用 ErrorBookPage 逻辑）。"""
+        try:
+            from learning_ext.errors.service import get_error_attempts, get_error_stats
+
+            pid = int(project_id) if project_id else None
+
+            with Session(engine) as session:
+                errors = get_error_attempts(session, user_id="default", project_id=pid, limit=100)
+                stats = get_error_stats(session, user_id="default", project_id=pid)
+
+            # 错误计数
+            total = stats.get("total", 0)
+            week = stats.get("week_count", 0)
+            count_md = (
+                f"**累计错题**: {total} 题 | **近7天**: {week} 题"
+                if total > 0
+                else "*暂无错题记录*"
+            )
+
+            # 统计信息
+            by_node = stats.get("by_node", [])
+            if by_node:
+                stats_lines = ["### 各知识点错题分布"]
+                for item in sorted(by_node, key=lambda x: x["count"], reverse=True)[:10]:
+                    stats_lines.append(f"- [{item['code']}] {item['title']}: **{item['count']}** 道错题")
+                stats_md = "\n".join(stats_lines)
+            else:
+                stats_md = "*暂无统计数据*"
+
+            # 错题列表
+            if not errors:
+                error_md = "\n✅ **太棒了！暂无错题记录。**"
+            else:
+                lines = []
+                for i, e in enumerate(errors[:20], 1):
+                    qtype_icon = {"choice": "🔘", "fill": "✏️", "short": "📝", "practice": "🧪"}.get(e.get("qtype", ""), "❓")
+                    lines.append(f"### {i}. {qtype_icon} {e['question'][:100]}")
+                    lines.append(f"\n- **你的答案**: {e['your_answer']}")
+                    lines.append(f"- **正确答案**: {e['correct_answer']}")
+                    if e.get("node_code"):
+                        lines.append(f"- **知识点**: [{e['node_code']}] {e['node_title']}")
+                    if e.get("feedback"):
+                        lines.append(f"- **解析**: {e['feedback'][:200]}")
+                    lines.append("")
+                error_md = f"共 {len(errors)} 道错题（显示最近 20 道）\n\n" + "\n".join(lines)
+
+            return count_md, stats_md, error_md
+        except Exception as e:
+            logger.exception("加载错题失败")
+            return f"❌ 加载失败: {e}", "", ""
+
     def _export_markdown(self, project_id):
         pid = self._parse_project_id(project_id)
         if not pid:
@@ -608,3 +718,89 @@ class DashboardPage(BasePage):
         except Exception as e:
             logger.exception("导出 HTML 失败")
             return "", f"❌ {e}"
+
+    @staticmethod
+    def _parse_audit_project_ids(project_id):
+        """解析项目 ID 列表（复用 PathGeneratorPage 逻辑）。"""
+        if project_id is None:
+            return []
+        raw = str(project_id).strip()
+        if not raw or raw in {"0", "0.0"}:
+            return []
+        for sep in [",", "，", ";", "；", "\n", "\t"]:
+            raw = raw.replace(sep, " ")
+        ids = []
+        for part in raw.split():
+            try:
+                value = int(float(part))
+                if value > 0 and value not in ids:
+                    ids.append(value)
+            except (ValueError, TypeError):
+                pass
+        return ids
+
+    def _handle_audit_project(self, project_id):
+        """批量审计旧项目路线（复用 PathGeneratorPage 逻辑）。"""
+        try:
+            from learning_ext.path_generator import (
+                audit_existing_roadmap,
+                load_roadmap,
+                replace_project_roadmap,
+            )
+            from learning_ext.progress.study import regenerate_all_content
+            from learning_ext.db.models import LearningProject
+
+            project_ids = self._parse_audit_project_ids(project_id)
+            with Session(engine) as session:
+                if not project_ids:
+                    project_ids = [
+                        p.id
+                        for p in session.exec(
+                            select(LearningProject).order_by(LearningProject.id)
+                        ).all()
+                        if p.id is not None
+                    ]
+                if not project_ids:
+                    return "*当前没有可审计的项目*", ""
+
+            results = []
+            for pid in project_ids:
+                with Session(engine) as session:
+                    project = session.get(LearningProject, pid)
+                    if project is None:
+                        continue
+                    current = load_roadmap(session, pid)
+                    audit, improved = audit_existing_roadmap(
+                        roadmap=current,
+                        topic=project.topic,
+                        background=project.background,
+                        goal=project.goal,
+                        weekly_hours=project.weekly_hours,
+                    )
+                    replace_project_roadmap(session, pid, improved)
+
+                regen = regenerate_all_content(project_id=pid, force=True)
+                results.append({
+                    "project_id": pid,
+                    "topic": project.topic,
+                    "title": project.title,
+                    "audit": audit,
+                    "queued": regen["queued"],
+                })
+
+            if not results:
+                return "⚠️ 没有成功审计的项目", ""
+
+            summary_lines = ["## 🧭 批量审计结果"]
+            for r in results:
+                audit = r["audit"] or {}
+                summary_lines.append(
+                    f"- 项目 #{r['project_id']} {r['topic']}："
+                    f"评分 {audit.get('score', '未知')}，"
+                    f"结论 {audit.get('verdict', '未知')}，已排队 {r['queued']} 节"
+                )
+
+            return "\n".join(summary_lines), f"✅ 已完成 {len(results)} 个项目审计"
+        except Exception as e:
+            logger.exception("批量审计失败")
+            return f"❌ 审计失败: {e}", ""

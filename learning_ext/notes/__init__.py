@@ -10,6 +10,9 @@ from learning_ext.notes.service import (
     save_resources_to_db,
 )
 
+# Import content validation utility from progress module
+from learning_ext.progress.study import is_content_valid  # noqa: F401
+
 __all__ = [
     "get_note",
     "save_note",
@@ -18,4 +21,5 @@ __all__ = [
     "save_resources_to_db",
     "fetch_preview",
     "explain_term",
+    "is_content_valid",  # Added for service layer compatibility
 ]

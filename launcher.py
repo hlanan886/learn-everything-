@@ -126,6 +126,8 @@ def start_gradio_backend(port: int) -> subprocess.Popen:
     env["GRADIO_SERVER_PORT"] = str(port)
     env["PYTHONPATH"] = str(BASE_DIR) + os.pathsep + env.get("PYTHONPATH", "")
     env["PYTHONUNBUFFERED"] = "1"
+    # 禁止写入 .pyc 字节码，避免代码更新后 Python 仍加载旧缓存
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
 
     log.info(f"启动后端: {VENV_PYTHON} {CUSTOM_APP}")
     proc = subprocess.Popen(
@@ -146,7 +148,10 @@ def start_gradio_backend(port: int) -> subprocess.Popen:
             for line in proc.stdout:
                 line = line.rstrip()
                 if line:
-                    log.info(f"[backend] {line}")
+                    try:
+                        log.info(f"[backend] {line}")
+                    except UnicodeEncodeError:
+                        log.info(f"[backend] {line.encode('ascii', 'replace').decode()}")
         except Exception:
             pass
 

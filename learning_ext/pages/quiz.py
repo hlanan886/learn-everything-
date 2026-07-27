@@ -34,22 +34,28 @@ class QuizPage(BasePage):
         # 客户端计时：hidden Number 存储浏览器端题目显示时间戳（毫秒）
         self._client_timer_start = gr.Number(value=0, visible=False)
 
-    def on_building_ui(self):
+    def on_building_ui(self, shared_project=None):
         gr.Markdown(
             "# 📝 查漏补缺测验\n"
             "AI 根据你的**薄弱知识点**自动出题，支持选择/填空/简答/实操四种题型。\n"
             "答完后 AI 自动批改并更新掌握度。\n"
             "**💡 提示**：系统会记录每道题的答题用时和错误类型，帮你更精准地定位薄弱环节。"
         )
+        self.shared_project = shared_project
 
-        # ---- 配置区 ----
+        # ---- 配置区（项目选择器由父 Tab 提供） ----
+        if shared_project is None:
+            with gr.Row():
+                with gr.Column(scale=2):
+                    self.project_id = gr.Dropdown(
+                        label="学习项目", choices=[], value=None, interactive=True,
+                        elem_id="le-quiz-project-id",
+                    )
+                    self.refresh_proj_btn = gr.Button("🔄 刷新项目", size="sm")
+        else:
+            self.project_id = shared_project
+
         with gr.Row():
-            with gr.Column(scale=2):
-                self.project_id = gr.Dropdown(
-                    label="学习项目", choices=[], value=None, interactive=True,
-                    elem_id="le-quiz-project-id",
-                )
-                self.refresh_proj_btn = gr.Button("🔄 刷新项目", size="sm")
             with gr.Column(scale=1):
                 self.count = gr.Slider(
                     label="题目数量", minimum=1, maximum=20, value=5, step=1,
@@ -144,21 +150,22 @@ class QuizPage(BasePage):
         )
 
     def on_register_events(self):
-        # 加载项目列表
-        self.refresh_proj_btn.click(
-            fn=self._load_projects, outputs=[self.project_id]
-        )
-        try:
-            self._app.app.load(fn=self._load_projects, outputs=[self.project_id])
-        except Exception as e:
-            logger.warning(f"看板初始化事件注册失败: {e}")
+        # 加载项目列表（仅在非共享模式下）
+        if not hasattr(self, 'shared_project') or not self.shared_project:
+            self.refresh_proj_btn.click(
+                fn=self._load_projects, outputs=[self.project_id]
+            )
+            try:
+                self._app.app.load(fn=self._load_projects, outputs=[self.project_id])
+            except Exception as e:
+                logger.warning(f"测验 Tab 初始化事件注册失败: {e}")
 
-        # 测验页项目选择 → 持久化到 localStorage
+        # 测验页项目选择 → 持久化到共享项目选择器
         self.project_id.change(
             fn=None,
             inputs=[],
             outputs=[],
-            js="""(val)=>{try{var s;try{s=JSON.parse(localStorage.getItem('le_state'))||{}}catch(e){s={}};s.quiz=s.quiz||{};s.quiz.project_id=val||null;localStorage.setItem('le_state',JSON.stringify(s))}catch(e){}}""",
+            js="""(val)=>{try{var s;try{s=JSON.parse(localStorage.getItem('le_state'))||{}}catch(e){s={}};s.review_quiz=s.review_quiz||{};s.review_quiz.project_id=val||null;s.quiz=s.quiz||{};s.quiz.project_id=val||null;localStorage.setItem('le_state',JSON.stringify(s))}catch(e){}}""",
         )
         # 测验页题目数量 → 持久化
         self.count.change(
@@ -194,7 +201,10 @@ class QuizPage(BasePage):
                 self.error_type_badge,
             ],
         ).then(
-            js="() => Date.now()",
+            js="""(val) => {
+                const timestamp = Date.now();
+                return [timestamp];
+            }""",
             inputs=[],
             outputs=[self._client_timer_start],
         )

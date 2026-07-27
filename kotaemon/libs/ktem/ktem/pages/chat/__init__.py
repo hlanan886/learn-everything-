@@ -250,7 +250,7 @@ class ChatPage(BasePage):
                         open=is_first_index,
                         elem_id=f"index-{index_id}",
                     ):
-                        index_ui.render()
+                        pass  # Gradio 5.x renders automatically
                         gr_index = index_ui.as_gradio_component()
 
                         # get the file selector choices for the first index
@@ -844,10 +844,8 @@ class ChatPage(BasePage):
         ).success(
             **onSuggestChatEvent
         )
-        self.chat_control.conversation_id.change(
-            lambda: gr.update(visible=False),
-            outputs=self.plot_panel,
-        )
+        # Gr.State has no .change() in Gradio 4.31 — omit this event
+        # It was used to hide the plot_panel when changing conversation
 
         self.followup_questions.select(
             self.chat_suggestion.select_example,

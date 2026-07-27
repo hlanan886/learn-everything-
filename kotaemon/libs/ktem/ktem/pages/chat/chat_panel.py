@@ -37,7 +37,6 @@ class ChatPanel(BasePage):
             self.text_input = gr.MultimodalTextbox(
                 interactive=True,
                 scale=20,
-                file_count="multiple",
                 placeholder=(
                     "Type a message, use @WebSearch, or tag a file with @filename"
                 ),

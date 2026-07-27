@@ -1,0 +1,44 @@
+{
+    // VSCode 任务配置
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "运行测试 (自动化)",
+            "type": "shell",
+            "command": "python automated_runner.py",
+            "presentation": {
+                "reveal": "always",
+                "echo": true,
+                "focus": true,
+                "panel": "shared"
+            },
+            "problemMatcher": [
+                "$pytest",
+                "$gcc"
+            ],
+            "group": {
+                "kind": "test",
+                "isDefault": true
+            },
+            "depends": []
+        },
+        {
+            "label": "检查环境",
+            "type": "shell",
+            "command": "python -c \"import sys; print(f'Python: {sys.version}')\"",
+            "presentation": {
+                "reveal": "never"
+            },
+            "group": "build"
+        },
+        {
+            "label": "重新生成 IntelliSense 缓存",
+            "type": "shell",
+            "command": "python -m py_compile automated_runner.py",
+            "presentation": {
+                "reveal": "silent"
+            },
+            "group": "build"
+        }
+    ]
+}
