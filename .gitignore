@@ -17,3 +17,12 @@ page_check.html
 build/
 dist/
 nul
+.next/
+node_modules/
+.venv/
+venv/
+__pycache__/
+.env
+*.log
+Dockerfile
+fly.toml
