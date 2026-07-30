@@ -180,7 +180,7 @@ def get_due_cards(
     if project_id is not None:
         stmt = stmt.where(Card.project_id == project_id)
     stmt = stmt.order_by(Card.next_review.asc()).limit(limit)
-    return list(session.exec(stmt).all())
+    return list(session.execute(stmt).scalars().all())
 
 
 def get_review_stats(
@@ -193,7 +193,7 @@ def get_review_stats(
     stmt = select(Card).where(Card.user_id == user_id).where(Card.suspended == False)  # noqa: E712
     if project_id is not None:
         stmt = stmt.where(Card.project_id == project_id)
-    all_cards = list(session.exec(stmt).all())
+    all_cards = list(session.execute(stmt).scalars().all())
     due = [c for c in all_cards if c.next_review <= now]
     return {
         "due_count": len(due),

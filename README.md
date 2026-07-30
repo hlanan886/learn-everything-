@@ -1,251 +1,185 @@
-# 学习 Agent (Learn Everything)
+# LearnEverything — 智能学习引擎
 
-> **提示**：当前采用 **FastAPI + Next.js** 渐进式重构中，Gradio/Kotaemon 作为备用调试入口保留。
+> AI 驱动的个性化学习路径规划与管理平台
 
-给任意选题，AI 制定学习路线 + 辅助搭建系统环境 + 给出实操；带知识库、文献管理、学习进度跟踪、艾宾浩斯记忆曲线复习、查漏补缺测验。**Windows 桌面应用，双击 exe 即用。**
+## 📋 项目简介
 
----
+LearnEverything 是一个全栈学习管理系统，利用 AI（LLM）为用户生成个性化学习路径，支持学习进度追踪、间隔复习（FSRS）、知识测验、AI 对话辅导等功能。
 
-## 🚀 快速开始
+## 🏗️ 技术栈
 
-### 首次使用（开发者/高级用户）
+| 层级 | 技术 |
+|------|------|
+| **前端** | Next.js 14 / React 18 / TypeScript / Tailwind CSS |
+| **后端** | FastAPI / SQLAlchemy 2.0 / SQLModel / Pydantic |
+| **数据库** | SQLite（开发）/ PostgreSQL（推荐生产） |
+| **AI** | OpenAI 兼容 API / Qwen / DeepSeek / Ollama |
+| **复习算法** | FSRS (Free Spaced Repetition Scheduler) |
 
-1. **初始化环境**（需联网，约 5-15 分钟）：双击 `setup.bat`
-2. **配置 LLM**：编辑 `kotaemon\.env`，填入任一 API key（DeepSeek 推荐）
-3. **启动后端**：`cd backend && uvicorn app:app --reload --port 8000` （或运行 `start_backend.py`）
-4. **启动前端**：`cd frontend && npm run dev` （Next.js App Router，默认 3000 端口）
-5. **桌面启动**：双击 `launcher.py` — 自动打开 PyWebView 窗口，内嵌 Next.js 界面
+## 🚀 快速启动
 
-### 打包成 exe 分发
+### 环境要求
+- Python ≥ 3.11
+- Node.js ≥ 18
+- 包管理器: npm
 
-1. `build_exe.bat` — PyInstaller 打包 launcher 为 `LearnEverything.exe`
-2. `pack_portable.bat` — 组装完整便携版（含运行时，解压即用）
+### 一键启动
 
----
-
-## 🏗️ 系统架构（FastAPI + Next.js）
-
-```
-┌──────────────────────────────────────────────────────────┐
-│                   LearnEverything.exe (PyWebView)         │
-│              (桌面窗口 shell, 加载 http://3000)           │
-└──────────────┬───────────────────────────────────────────┘
-               ▼
-┌──────────────────────────────────────────────────────────┐
-│                  Frontend (Next.js 14)                    │
-│  React 18 + TypeScript + Tailwind CSS                     │
-│  API 调用 → http://localhost:8000/api/                    │
-│  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐         │
-│  │ 路由        │ │ 状态管理    │ │ 组件库      │         │
-│  │ App Router  │ │ React Query │ │ Shadcn/UI   │         │
-│  └─────────────┘ └─────────────┘ └─────────────┘         │
-└──────────────┬───────────────────────────────────────────┘
-               ▼ (HTTP/REST + SSE)
-┌──────────────────────────────────────────────────────────┐
-│                  Backend (FastAPI)                        │
-│  Python 3.11 + Uvicorn + SQLAlchemy 2.0 + SQLModel        │
-│                                                            │
-│  ├─────────────────────────────────────────────────────┐   │
-│  │ API Routers (业务端点)                              │   │
-│  │ ├── projects.py                                    │   │
-│  │ ├── nodes.py                                       │   │
-│  │ ├── study.py (workbench, roadmap)                  │   │
-│  │ ├── quiz.py                                        │   │
-│  │ ├── memories.py (FSRS review)                      │   │
-│  │ └── chat.py (SSE streaming)                        │   │
-│  └─────────────────────────────────────────────────────┘   │
-│                                                            │
-│  ├─────────────────────────────────────────────────────┐   │
-│  │ Services (业务逻辑适配层)                           │   │
-│  │ ├── study_service.py  ← 包装 learning_ext.path_..    │   │
-│  │ ├── quiz_service.py   ← 包装 learning_ext.quiz       │   │
-│  │ ├── fsrs_service.py   ← 包装 learning_ext.fsrs..     │   │
-│  │ └── llm_service.py    ← LLM 调用封装               │   │
-│  └─────────────────────────────────────────────────────┘   │
-│                                                            │
-│  ├─────────────────────────────────────────────────────┐   │
-│  │ Models (数据层)                                     │   │
-│  │ └── 继承自 learning_ext/db/models，与 Kotaemon 共用  │   │
-│  │     SQLite 数据库                                   │   │
-│  └─────────────────────────────────────────────────────┘   │
-└──────────────┬───────────────────────────────────────────┘
-               ▼ (共享数据库)
-┌──────────────────────────────────────────────────────────┐
-│                 Data Layer (SQLite)                       │
-│  - 复用 Kotaemon 的 user_data/sql.db                     │
-│  - 学习特化表前缀 le_* (le_project, le_knode, le_card..) │
-└──────────────────────────────────────────────────────────┘
-
-[旁路] Gradio/Kotaemon (备用调试入口)
-  - custom_app.py + launcher.py 保持运行 (7860 端口)
-  - 功能等价但已停止维护，迁移完成后移除
+**Windows:**
+```powershell
+.\run.ps1      # PowerShell（推荐）
+run.bat        # 或 CMD
 ```
 
----
-
-## ⚙️ 开发模式对照表
-
-| 模块 | Gradio (旧) | FastAPI+Next.js (新) | 状态 |
-|------|-------------|---------------------|------|
-| 后端框架 | Gradio 4.x (Blocks) | FastAPI + Uvicorn | ✅ 新为主 |
-| 前端框架 | Gradio Blocks + JS | Next.js 14 + React 18 | ✅ 新为主 |
-| 启动脚本 | `run.bat` / `launcher.py` | `backend/start_backend.py` + `npm run dev` | ✅ 双轨并行 |
-| 页面 Tab | `learning_ext/pages/*.py` | `frontend/app/[page]/page.tsx` | 逐步迁移中 |
-| 业务逻辑 | `learning_ext/*.py` | `backend/services/*.py` (包装后) | 服务层适配中 |
-| 数据库 | `kotaemon/user_data/sql.db` | 同上（共享）| ✅ 一致 |
-| LLM | `ktem.llms.manager.llms` | `backend/services/llm_service.py` | 适配中 |
-
----
-
-## 📁 核心文件速查
-
-### Backend (`backend/`)
-
-| 文件 | 说明 |
-|------|------|
-| `app.py` | FastAPI 应用入口，注册 CORS 和所有 router |
-| `config.py` | 配置项（数据库 URL、CORS 源、LLM 端点等） |
-| `deps.py` | DB session 依赖注入 |
-| `models/` | SQLAlchemy/SQLModel 数据模型（与 `learning_ext/db/models` 同步）|
-| `services/` | 业务逻辑适配层——包装 `learning_ext/` 函数供 API 调用 |
-| `api/routers/` | REST 端点（projects/nodes/study/quiz/memories/chat）|
-| `schemas/` | Pydantic 请求/响应模型 |
-
-### Frontend (`frontend/`)
-
-| 目录 | 说明 |
-|------|------|
-| `app/` | Next.js App Router 页面路由 |
-| `lib/` | API 工具函数（Axios 实例、错误处理）|
-| `components/` | UI 组件（复用的 Card/Tab/Button 等）|
-| `store/` | React Query 状态缓存 |
-
-### Learning Extension (`learning_ext/`)
-
-**原始业务代码（后端迁移的双写源）**：
-
-| 目录 | 说明 |
-|------|------|
-| `pages/` | Gradio Tab 页面（StudyWorkbenchPage、QuizPage 等）— 仅调试用 |
-| `path_generator/` → 路线生成 |
-| `fsrs_review/` → FSRS 间隔重复 |
-| `quiz/` → 出题与批改 |
-| `progress/` → 学习进度与掌握度 |
-| `memory/` → 对话历史与记忆提取 |
-| `feynman/` → 费曼/苏格拉底对话 |
-| `practice/` → 实操课程与环境配置 |
-| `exporter/` → Anki/Markdown 导出 |
-
----
-
-## 🩺 迁移进展（截至 2026-07）
-
-已完成适配器实现的 Service：
-
-- [x] `study_service.py` — 路由图生成、审计重写、工作台状态加载
-- [x] `quiz_service.py` — 出题、批改、答题记录、错题分析
-- [x] `fsns_service.py` — FSRS 间隔重复（get_due_cards, review_card, generate_cards_from_node...）
-- [x] `chat_service.py` — 多模式对话入口（普通/费曼/苏格拉底/MultiAgent）、持久化、记忆提取
-- [⚠️] `review_service.py` — 功能冗余，已被 `fsns_service` 替代（待合并删除）
-
-对应 Next.js 页面：
-
-- [x] `/path-generator` — 路线生成功能
-- [x] `/workbench` — 三栏工作台（中+右栏待完善）
-- [x] `/dashboard` — 看板骨架
-- [x] `/review` — 间隔复习页（通过 `/api/memories/*` API 驱动）
-- [ ] `/quiz` — 测验页（通过 `/api/quiz/*` API 驱动）
-- [ ] `/error-book` — 错题本
-
-详见 [docs/fastapi-migration-plan.md](docs/fastapi-migration-plan.md) 完整迁移计划。
-
----
-
-## 🛠️ 开发与调试
-
-### 启动全部栈
-
+**Linux / macOS:**
 ```bash
-# 终端 1: 启动 FastAPI 后端
-cd backend && python start_backend.py
-
-# 终端 2: 启动 Next.js 前端
-cd/frontend && npm run dev
-
-# 终端 3: (可选) 同时运行 Gradio 用于对比
-python launcher.py
+make up
 ```
 
-### 调试技巧
+### 手动启动
 
-- **API 测试**: 访问 `http://localhost:8000/docs` 查看 Swagger 文档
-- **日志输出**: 后端日志在终端 1，前端日志在浏览器 F12 Console
-- **数据库**: 直接打开 `kotaemon/user_data/sql.db` 查看 SQLite 数据
-- **双跑验证**: Gradio (7860) vs Next.js (3000) 并行运行，对比相同操作的结果
+**1. 后端**
+```bash
+cd backend
+python -m venv .venv
+.venv\Scripts\activate     # Windows
+pip install -r requirements.in
+python -m uvicorn backend.run:app --reload --host 0.0.0.0 --port 8000
+```
 
----
+**2. 前端**
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
-## 技术栈
+**3. 访问**
+- 前端: http://localhost:3000
+- API 文档: http://localhost:8000/api/docs
+- 后端健康检查: http://localhost:8000/
 
-| 层级 | 技术 | 版本/说明 |
-|------|------|-----------|
-| **后端** | FastAPI | 0.112+ |
-| | Uvicorn | ASGI 服务器 |
-| | SQLAlchemy 2.0 + SQLModel | ORM |
-| | Pydantic v2 | 数据校验 |
-| **前端** | Next.js 14 | App Router, Server Components |
-| | React 18 | 组件库 |
-| | TypeScript | 类型安全 |
-| | Tailwind CSS | 样式 |
-| | React Query (tanstack-query) | 状态缓存 |
-| | Shadcn/UI | 组件库 |
-| **桌面** | PyWebView | Edge WebView2 嵌入 |
-| **打包** | PyInstaller | Windows exe |
-| **数据** | SQLite | 本地存储 (WAL 模式) |
-| **记忆算法** | fsrs v6 | FSRS 间隔重复 |
-| **LLM** | DeepSeek/GLM/OpenAI/Ollama | 任选 |
-
----
-
-## 项目结构
+## 📁 项目结构
 
 ```
-launcher.py                # 桌面启动器 (PyWebView + 进程编排)
-custom_app.py              # Gradio 入口 (备用，即将废弃)
-run.bat                  # Gradio 快速启动 (调试用)
-setup.bat                # 环境初始化
-build_exe.bat            # PyInstaller 打包 exe
-pack_portable.bat        # 组装便携版
-
-kotaemon/                # RAG 底座 (fork, 仅读)
-├── .env                 # LLM API key
-├── .venv/               # Python venv
-└── user_data/           # 运行时数据 (sqlite, vector store)
-
-backend/                 # FastAPI 后端 (新主架构)
-├── app.py               # FastAPI 应用入口
-├── config.py            # 配置
-├── deps.py              # DB 依赖注入
-├── models/              # SQLAlchemy 模型
-├── services/            # 业务服务适配层
-└── api/routers/         # REST 端点
-
-frontend/                # Next.js 前端 (新主架构)
-├── app/                 # Next.js Pages
-├── lib/                 # API 工具
-└── components/          # UI 组件
-
-learning_ext/            # 业务逻辑源 (双写源，不被 FastAPI 直接导入)
-├── pages/               # Gradio Tab (备用)
-├── path_generator/      # 路线生成
-├── fsrs_review/         # FSRS 复习
-├── quiz/                # 测验
-├── progress/            # 进度
-├── memory/              # 记忆提取
-└── feynman/             # 费曼对话
-
-docs/                    # 技术文档
-├── ARCHITECTURE.md      # 架构决策
-├── fastapi-migration-plan.md    # FastAPI 迁移计划
-└── migration-plan-gradio-to-fastapi.md    # Gradio→FastAPI 方案 (历史参考)
+learn-everything/
+├── frontend/                  # Next.js 14 前端
+│   ├── src/
+│   │   ├── app/               # 页面路由 (App Router)
+│   │   │   ├── page.tsx       # 首页 — 引导页
+│   │   │   ├── quick-setup/   # 模型配置
+│   │   │   ├── path-generator/# 学习路线生成
+│   │   │   ├── workbench/     # 学习工作台
+│   │   │   ├── review/        # FSRS 间隔复习
+│   │   │   ├── quiz-test/     # 测验考试
+│   │   │   ├── dashboard/     # 学习看板
+│   │   │   ├── error-book/    # 错题本
+│   │   │   └── resource-library/ # 资料库
+│   │   ├── components/        # UI 组件
+│   │   │   ├── ui/            # 通用组件 (Button, Badge, Toast...)
+│   │   │   └── workbench/     # 工作台专用组件
+│   │   ├── hooks/             # 自定义 Hooks
+│   │   ├── lib/               # API 客户端
+│   │   └── styles/            # 全局样式
+│   └── package.json
+├── backend/                   # FastAPI 后端
+│   ├── api/routers/           # API 路由
+│   │   ├── projects.py        # 项目管理 (CRUD + roadmap/export)
+│   │   ├── nodes.py           # 知识节点管理
+│   │   ├── study.py           # 学习路线 + 工作台状态
+│   │   ├── quiz.py            # 测验生成 + 批改
+│   │   ├── memories.py        # FSRS 间隔复习
+│   │   ├── chat.py            # AI 对话 (Feynman/Socrates)
+│   │   └── dashboard.py       # 看板统计
+│   ├── services/              # 业务逻辑层
+│   ├── config.py              # 配置管理
+│   └── deps.py                # 依赖注入
+├── learning_ext/              # 核心学习引擎 (Gradio 旧版封装)
+├── .env.example               # 环境变量模板
+├── run.ps1                    # Windows 启动脚本
+├── run.bat                    # Windows CMD 启动脚本
+└── Makefile                   # Linux 启动脚本
 ```
+
+## ✨ 功能模块
+
+### 🎯 学习路线 (Path Generator)
+- 多字段输入：主题/背景/目标/每周时长
+- AI 生成三阶段学习路径 (Base → Strengthen → Sprint)
+- 树状预览：节点详情、前置依赖、难度星级
+- 手动增删节点微调
+
+### 📚 学习工作台 (Workbench)
+- 三栏布局：左侧课程导航 | 中央内容区 | 右侧 AI 助教
+- Phase → Chapter → Node 三级树导航
+- 节点状态管理 (学习中/已掌握/需加强/跳过)
+- 节点内容展示 (教学/笔记/资料)
+- 今日任务概览
+- AI 对话 (普通答疑 / 费曼技巧 / 苏格拉底式提问)
+
+### 🔄 FSRS 间隔复习 (Review)
+- 基于 FSRS 算法的间隔重复
+- 卡片翻转交互 (正面 → 背面)
+- 四档评分 (Again/Hard/Good/Easy)
+- 复习统计和进度追踪
+
+### 📝 温故测验 (Quiz)
+- 多题型支持 (单选/多选/填空/判断)
+- 实时计时器
+- 即时评分与反馈
+- 测验历史记录
+
+### 📊 学习看板 (Dashboard)
+- 5 列统计卡片 (知识点总数/已掌握/掌握度等)
+- 知识点掌握分布图
+- 14 天学习热力图
+- 环形进度图 (项目完成度)
+- 能力雷达图 (4 维度评估)
+- 艾宾浩斯遗忘曲线
+- 今日概览 + 弱项推荐
+- 项目进度追踪 + 本周总结
+
+### ❌ 错题本 (Error Book)
+- 自动记录测验错题
+- 按错误频率排序
+- 查看详情 / 单条删除 / 清空全部
+
+## 🔌 API 概览
+
+| 端点 | 方法 | 说明 |
+|------|------|------|
+| `/api/projects` | GET/POST | 项目列表 / 创建项目 |
+| `/api/projects/{id}` | GET/PUT/DELETE | 项目详情 / 更新 / 删除 |
+| `/api/projects/{id}/roadmap` | GET | 获取路线图 |
+| `/api/nodes/{pid}/nodes` | GET | 项目节点列表 |
+| `/api/nodes/{nid}/status` | PATCH | 更新节点状态 |
+| `/api/study/{pid}/roadmap` | POST | 生成学习路线 (LLM) |
+| `/api/study/{pid}/workbench` | GET | 工作台状态 |
+| `/api/memories/{pid}/due` | GET | 待复习卡片 |
+| `/api/memories/card/{cid}/review` | POST | 提交复习评分 |
+| `/api/quiz/node/{nid}` | GET | 节点测验题目 |
+| `/api/quiz/attempt/{nid}` | POST | 提交测验作答 |
+| `/api/chat/` | POST | AI 对话 |
+| `/api/dashboard/stats` | GET | 看板统计 |
+
+## ⚙️ 环境变量
+
+复制 `.env.example` 为 `.env` 并配置：
+
+```env
+OPENAI_API_KEY=sk-your-key-here    # LLM API Key
+OPENAI_BASE_URL=https://...         # API 端点 (OpenAI / Qwen / DeepSeek)
+LLM_MODEL_NAME=gpt-4o              # 模型名称
+DATABASE_URL=sqlite:///./test_database.db  # 数据库
+VECTOR_DB_PATH=./chroma_db          # 向量数据库路径
+```
+
+## 🔒 安全说明
+
+- `.env` 文件默认被 `.gitignore` 排除，不会提交到版本控制
+- 生产环境请使用强随机字符串作为 `JWT_SECRET_KEY`
+- 如需部署，建议将 API Key 通过系统环境变量而非 `.env` 注入
+
+## 📃 许可
+
+MIT License — 详见 LICENSE 文件

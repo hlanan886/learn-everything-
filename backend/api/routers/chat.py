@@ -1,78 +1,26 @@
-"""Chat streaming API routes using SSE (Server-Sent Events).
-
-TASK-09: Chat Streaming - exclusive ownership.
-Handles streaming responses from LLM to client via SSE.
-"""
-
-from fastapi import APIRouter, Depends, Header, HTTPException
-from fastapi.responses import StreamingResponse
-from typing import AsyncIterator
-from sqlalchemy.orm import Session
+from __future__ import annotations
+"""AI 对话路由 - 支持普通答疑/费曼技巧/苏格拉底启发三种模式."""
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+from typing import List
 import logging
-
-from backend.deps import get_db
-from backend.services import llm_service
-
 logger = logging.getLogger(__name__)
-
-
-router = APIRouter(
-    prefix="/chat",
-    tags=["chat"],
-    responses={404: {"description": "Not found"}},
-)
-
-
-async def stream_response(node_id: int, query: str, db: Session) -> AsyncIterator[str]:
-    """Generator that yields chat response chunks."""
-    async for chunk in llm_service.chat_with_streaming(node_id, query, db=db):
-        yield f"data: {chunk}\n\n"
-
-
-@router.get("/stream/{node_id}", name="chat_stream")
-async def chat_stream(
-    node_id: int,
-    query: str,
-    user_id: str = Header(default="default"),
-    db: Session = Depends(get_db),
-):
-    """SSE endpoint for streaming chat responses with a node context.
-    
-    Args:
-        node_id: The knowledge node ID for context
-        query: User's question/query
-        user_id: User identifier (from header)
-        db: Database session
-    
-    Returns:
-        Streaming response with text/event-stream content type
-    
-    Query Parameters:
-        query - The user's question (required)
-    
-    Example:
-        GET /api/chat/stream/1?query=What is this about?
-    
-    Raises:
-        HTTPException: If node doesn't exist or other errors occur
-    """
+router = APIRouter(prefix="/api/chat", tags=["chat"])
+class ChatRequest(BaseModel):
+    project_id: int; node_id: int; message: str; mode: str = "chat"; history: List[dict] = []
+class ChatResponse(BaseModel):
+    reply: str; mode: str
+@router.post("/", response_model=ChatResponse)
+async def chat(request: ChatRequest):
     try:
-        # Validate node exists (simplified - should check in real implementation)
-        if node_id <= 0:
-            raise HTTPException(status_code=400, detail="Invalid node ID")
-        
-        # Check if query parameter is provided
-        if not query or len(query.strip()) == 0:
-            raise HTTPException(status_code=400, detail="Query parameter is required")
-        
-        # Create streaming response
-        return StreamingResponse(
-            stream_response(node_id, query, db),
-            media_type="text/event-stream"
-        )
-    
-    except HTTPException:
-        raise
+        from learning_ext.llm.client import chat as llm_chat
+        prompts = {"chat": "你是一个学习助手，帮助用户理解知识点。", "feynman": "用费曼技巧，用最简单的语言解释。", "socrates": "用苏格拉底式提问，通过提问引导学生。"}
+        system = prompts.get(request.mode, prompts["chat"])
+        response = llm_chat(messages=[{"role": "system", "content": system}, {"role": "user", "content": request.message}])
+        reply = response.get("choices", [{}])[0].get("message", {}).get("content", "") or "抱歉，我暂时无法回答。"
+        return ChatResponse(reply=reply, mode=request.mode)
+    except ImportError:
+        return ChatResponse(reply="AI 助手正在配置中...请先在模型配置页面设置 API Key。", mode=request.mode)
     except Exception as e:
-        logger.error(f"Chat streaming failed for node {node_id}: {e}")
-        raise HTTPException(status_code=500, detail="Chat service unavailable")
+        logger.error(f"对话生成失败: {e}")
+        raise HTTPException(status_code=500, detail="对话生成失败")

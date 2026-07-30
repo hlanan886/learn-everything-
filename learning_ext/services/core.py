@@ -27,13 +27,13 @@ from learning_ext.db.models import (
 )
 
 # ==================== 原始业务逻辑 (直接导入，不做修改) ====================
-from learning_ext.fsnsreview import (
+from learning_ext.fsrs_review import (
     RATING_AGAIN, RATING_EASY, RATING_GOOD, RATING_HARD,
 )
-from learning_ext.fsnsreview.service import get_due_cards as _get_due_cards
-from learning_ext.fsnsreview.service import get_review_stats as _get_review_stats
-from learning_ext.fsnsreview.service import review_card as _review_card_internal
-from learning_ext.fsnsreview.service import generate_cards_from_node as _generate_cards_from_node_internal
+from learning_ext.fsrs_review.service import get_due_cards as _get_due_cards
+from learning_ext.fsrs_review.service import get_review_stats as _get_review_stats
+from learning_ext.fsrs_review.service import review_card as _review_card_internal
+from learning_ext.fsrs_review.service import generate_cards_from_node as _generate_cards_from_node_internal
 from learning_ext.path_generator import (
     generate_roadmap as _generate_roadmap,
     audit_and_rewrite_roadmap as _audit_and_rewrite,
@@ -436,13 +436,23 @@ def chat_stream(
 
         system_prompt = f"You are a helpful learning assistant discussing Node #{node_id}"
 
-        async for chunk in client.chat_stream(
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": query},
-            ],
-            stream=True,
-        ):
+        # 使用 async 调用，用 asyncio.run 同步包装
+        import asyncio
+
+        async def _get_response():
+            chunks = []
+            async for chunk in client.chat_stream(
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": query},
+                ],
+                stream=True,
+            ):
+                chunks.append(chunk)
+            return chunks
+
+        chunks = asyncio.run(_get_response())
+        for chunk in chunks:
             yield {"chunk": chunk}
 
         yield {"complete": True}

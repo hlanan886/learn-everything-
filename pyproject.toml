@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "learning_engine"
+version = "0.1.0"
+description = "Learning Engine - AI-powered learning management system"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.100.0",
+    "uvicorn[standard]>=0.20.0",
+    "sqlalchemy>=2.0",
+    "sqlmodel>=0.0.16",
+    "pydantic>=2.0",
+    "pydantic-settings>=2.0",
+    "alembic>=1.10.0",
+    "plotly>=5.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["learning_engine*"]
+exclude = ["*__pycache__*", "*.pyc"]

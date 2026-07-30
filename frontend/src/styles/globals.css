@@ -2,24 +2,439 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --foreground-rgb: 0, 0, 0;
-  --background-start-rgb: 214, 219, 220;
-  --background-end-rgb: 255, 255, 255;
-}
-
-@media (prefers-color-scheme: dark) {
+/* ===== 核心配色：硬核终端风格 ===== */
+@layer base {
   :root {
-    --foreground-rgb: 255, 255, 255;
-    --background-start-rgb: 0, 0, 0;
-    --background-end-rgb: 0;
+    /* Core background — pure black for immersive terminal feel */
+    --background: 0 0% 0%;
+    --foreground: 210 40% 98%;
+
+    /* Card/module background — very dark gray-blue to distinguish levels */
+    --card: 222 47% 4%;
+    --card-foreground: 210 40% 98%;
+
+    /* Primary color — neon cyan for buttons, highlights, active states */
+    --primary: 185 100% 50%;
+    --primary-foreground: 0 0% 0%; /* Black text on cyan background */
+
+    /* Secondary background — slightly lighter than card for sidebars/inputs */
+    --secondary: 217 33% 10%;
+    --secondary-foreground: 210 40% 98%;
+
+    /* Dimmed info — dark gray for less important text */
+    --muted: 217 33% 10%;
+    --muted-foreground: 215 20% 65%;
+
+    /* Accent color — for hover states or special markers */
+    --accent: 185 100% 50%;
+    --accent-foreground: 0 0% 0%;
+
+    /* Border — very subtle dark border for clean interface */
+    --border: 217 33% 15%;
+    --input: 217 33% 15%;
+
+    /* Warning color — red, but brighter on dark background */
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 210 40% 98%;
   }
 }
 
-body {
-  background: linear-gradient(
-    to bottom,
-    var(--background-start-rgb),
-    var(--background-end-rgb)
-);
+/* ===== 终端风格样式（棱角分明、等宽字体）===== */
+@layer components {
+  /* Terminal font settings */
+  body {
+    font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+  }
+
+  /* Glass Card — terminal style: sharp angles, low transparency, neon border */
+  .glass-card {
+    background: hsl(var(--card) / 0.7);
+    border: 1px solid hsl(var(--border));
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: all 0.2s ease;
+    border-radius: 2px; /* Sharp angle style */
+  }
+
+  .glass-card:hover {
+    border-color: hsl(var(--primary) / 0.4);
+    box-shadow: 0 0 12px hsl(var-primary / 0.15);
+  }
+
+  /* Terminal Button — Neon glow effect */
+  .btn-terminal {
+    background: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
+    border: 1px solid hsl(var(--primary) / 0.5);
+    padding: 0.5rem 1rem;
+    font-family: inherit;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    border-radius: 2px;
+    text-transform: uppercase;
+  }
+
+  .btn-terminal:hover {
+    background: hsl(var(--primary) / 0.9);
+    box-shadow: 0 0 16px hsl(var(--primary) / 0.5);
+    transform: translateY(-1px);
+  }
+
+  .btn-terminal:active {
+    transform: translateY(0);
+  }
+
+  .btn-terminal-outline {
+    background: transparent;
+    color: hsl(var(--primary));
+    border: 1px solid hsl(var(--primary));
+  }
+
+  .btn-terminal-outline:hover {
+    background: hsl(var(--primary) / 0.1);
+  }
+
+  /* Terminal Input — With cursor scanline effect */
+  .input-terminal {
+    background: hsl(var(--secondary));
+    border: 1px solid hsl(var(--border));
+    color: hsl(var(--foreground));
+    padding: 0.5rem 0.75rem;
+    font-family: inherit;
+    border-radius: 2px;
+    transition: all 0.2s ease;
+  }
+
+  .input-terminal:focus {
+    outline: none;
+    border-color: hsl(var(--primary));
+    box-shadow: 0 0 8px hsl(var(--primary) / 0.3);
+  }
+
+  /* Terminal Tab Style */
+  .tab-terminal {
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid hsl(var(--border));
+    color: hsl(var(--muted-foreground));
+    padding: 0.75rem 1rem;
+    font-family: inherit;
+    font-size: 0.875rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .tab-terminal:hover {
+    color: hsl(var(--foreground));
+    background: hsl(var(--secondary) / 0.3);
+  }
+
+  .tab-terminal.active {
+    color: hsl(var(--primary));
+    border-bottom-color: hsl(var(--primary));
+    background: hsl(var(--primary) / 0.05);
+  }
+
+  /* Terminal Badge */
+  .badge-terminal {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    border-radius: 2px;
+    border: 1px solid currentColor;
+  }
+
+  .badge-terminal.primary {
+    color: hsl(var(--primary));
+    background: hsl(var(--primary) / 0.1);
+  }
+
+  .badge-terminal.success {
+    color: #10b981;
+    background: #10b981 / 0.1;
+  }
+
+  .badge-terminal.warning {
+    color: #f59e0b;
+    background: #f59e0b / 0.1;
+  }
+
+  /* Terminal Sidebar */
+  .sidebar-terminal {
+    background: hsl(var(--secondary));
+    border-right: 1px solid hsl(var(--border));
+    transition: transform 0.3s ease;
+  }
+
+  /* Terminal Tree List Item */
+  .tree-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    border-left: 2px solid transparent;
+  }
+
+  .tree-item:hover {
+    background: hsl(var(--primary) / 0.1);
+    border-left-color: hsl(var(--primary));
+  }
+
+  .tree-item.expanded {
+    background: hsl(var(--primary) / 0.05);
+  }
+
+  /* Terminal Message Bubble */
+  .msg-bubble {
+    max-width: 80%;
+    padding: 0.75rem;
+    border-radius: 2px;
+    margin-bottom: 0.75rem;
+    font-size: 0.875rem;
+  }
+
+  .msg-bubble.user {
+    background: hsl(var(--primary) / 0.1);
+    border: 1px solid hsl(var(--primary));
+    align-self: flex-end;
+    margin-left: auto;
+  }
+
+  .msg-bubble.ai {
+    background: hsl(var(--secondary));
+    border: 1px solid hsl(var(--border));
+    align-self: flex-start;
+  }
+
+  /* Terminal Code Block */
+  .code-block {
+    background: hsl(var(--muted));
+    border: 1px solid hsl(var(--border));
+    border-radius: 2px;
+    padding: 1rem;
+    overflow-x: auto;
+    font-family: inherit;
+    font-size: 0.875rem;
+    line-height: 1.6;
+  }
+
+  /* Terminal Progress Bar */
+  .progress-terminal {
+    height: 4px;
+    background: hsl(var(--border));
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, hsl(var(--primary)), hsl(var(--accent)));
+    transition: width 0.3s ease;
+  }
+
+  /* Animated progress flow */
+  @keyframes progress-flow {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+  }
+
+  .progress-flow {
+    background-size: 200% 100%;
+    animation: progress-flow 2s linear infinite;
+  }
+
+  /* Terminal Scanline Decoration */
+  @keyframes scanline {
+    0% { opacity: 0; }
+    50% { opacity: 0.3; }
+    100% { opacity: 0; }
+  }
+
+  .scanline {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 2px;
+    background: hsl(var(--primary));
+    animation: scanline 3s linear infinite;
+    pointer-events: none;
+    z-index: 9999;
+    opacity: 0.1;
+  }
+
+  /* Flowing beam background animation container */
+  .flowing-beam-container {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .flowing-beam-container::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(6, 182, 212, 0.05), transparent);
+    animation: flowingBeam 3s linear infinite;
+    pointer-events: none;
+  }
+
+  @keyframes flowingBeam {
+    0% { left: -100%; }
+    100% { left: 100%; }
+  }
+
+  /* Animation Utilities */
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes scaleIn {
+    from { opacity: 0; transform: scale(0.95); }
+    to { opacity: 1; transform: scale(1); }
+  }
+
+  @keyframes slideDown {
+    from { opacity: 0; transform: translateY(-10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes pulseSlow {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.6; }
+  }
+
+  .animate-pulse-slow {
+    animation: pulseSlow 3s ease-in-out infinite;
+  }
+
+  .animate-fade-in-up {
+    animation: slideIn 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .animate-slide-in {
+    animation: slideDown 0.3s ease-out;
+  }
+
+  /* Typewriter effect CRT text */
+  .crt-text {
+    text-shadow: 0 0 5px currentColor;
+    animation: crtPulse 2s ease-in-out infinite alternate;
+  }
+
+  @keyframes crtPulse {
+    from { opacity: 1; }
+    to { opacity: 0.9; }
+  }
+
+  /* Glow button */
+  .glow-button {
+    background: linear-gradient(135deg, #06b6d4, #3b82f6);
+    color: white;
+    border: 1px solid rgba(6, 182, 212, 0.5);
+    padding: 0.75rem 1.5rem;
+    font-family: inherit;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    border-radius: 2px;
+    text-transform: uppercase;
+    box-shadow: 0 0 15px rgba(6, 182, 212, 0.3);
+  }
+
+  .glow-button:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 0 25px rgba(6, 182, 212, 0.5);
+  }
+
+  /* Blinking cursor */
+  .blink-cursor {
+    animation: blink 1s step-end infinite;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+  }
+
+  /* Reduced motion preference */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* ===== Scrollbar (Terminal Style) ===== */
+::-webkit-scrollbar {
+  width: 6px;
+  background: hsl(var(--muted));
+}
+
+::-webkit-scrollbar-track {
+  background: hsl(var(--muted) / 0.2);
+}
+
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--primary) / 0.5);
+  border-radius: 0; /* Sharp angle style */
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--primary) / 0.8);
+}
+
+/* ===== 输入框/选择框全局修复 ===== */
+input:not([type='radio']):not([type='checkbox']), textarea, select {
+  color: hsl(var(--foreground)) !important;
+  background-color: hsl(var(--secondary)) !important;
+}
+
+/* Select 下拉选项 — 暗色主题 */
+select option {
+  background-color: hsl(217, 33%, 10%);
+  color: hsl(210, 40%, 98%);
+  padding: 8px;
+}
+
+/* 鼠标悬停/选中的 option */
+select option:hover,
+select option:checked {
+  background-color: hsl(185, 100%, 50%, 0.3);
+  color: hsl(210, 40%, 98%);
+}
+
+/* Input 自动填充覆盖（Chrome 默认会将自动填充变为白底黑字） */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+textarea:-webkit-autofill:hover,
+textarea:-webkit-autofill:focus,
+select:-webkit-autofill,
+select:-webkit-autofill:hover,
+select:-webkit-autofill:focus {
+  -webkit-text-fill-color: hsl(var(--foreground)) !important;
+  -webkit-box-shadow: 0 0 0px 1000px hsl(var(--secondary)) inset !important;
+  transition: background-color 5000s ease-in-out 0s;
 }

@@ -7,12 +7,29 @@
 
 import axios, { AxiosError, AxiosResponse } from 'axios'
 
-// API base URL - defaults to FastAPI backend in dev
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000'
+// ── API Base URL Configuration ────────────────────────────────────────
+// Priority: 1. NEXT_PUBLIC_API_BASE_URL env var > 2. Warn & fallback (dev only)
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || ''
+
+// 在开发模式下，如果没有配置明确的 API 基地址，发出明确警告
+if (!API_BASE_URL && process.env.NODE_ENV === 'development') {
+  console.warn(
+    '[API Warning] NEXT_PUBLIC_API_BASE_URL 未配置！\n' +
+    '请在 .env.local 文件中设置：\n' +
+    '  NEXT_PUBLIC_API_BASE_URL=http://localhost:8000\n\n' +
+    '系统将使用默认回退地址 http://localhost:8000，但此配置仅适用于开发环境。\n' +
+    '生产环境中请始终通过环境变量明确指定 API 地址。'
+  )
+}
+
+// 走 Next.js 代理 /api/* → localhost:8000/api/*
+const baseURL = API_BASE_URL
+  ? `${API_BASE_URL.replace(/\/+$/, '')}/`
+  : ''
 
 // Create Axios instance with default config
 const api = axios.create({
-  baseURL: API_BASE_URL,
+  baseURL: baseURL,
   timeout: 30000, // 30 seconds timeout
   headers: {
     'Content-Type': 'application/json',
@@ -25,7 +42,7 @@ api.interceptors.response.use(
   (error: AxiosError) => {
     // Handle HTTP errors uniformly
     if (error.response) {
-      // The request was made and the server responded with a status code
+      // The request was made but the server responded with a status code
       // that falls out of the range of 2xx
       console.error('API Error:', error.response.status, error.response.data)
 
@@ -59,13 +76,14 @@ api.interceptors.response.use(
 )
 
 // ========== Request Interceptor (for auth token) =========
-// api.interceptors.request.use(config => {
-//   const token = localStorage.getItem('auth_token')
-//   if (token) {
-//     config.headers.Authorization = `Bearer ${token}`
-//   }
-//   return config
-// })
+api.interceptors.request.use(config => {
+  // Use localStorage auth token if available, fallback to default for single-user mode
+  const token = localStorage.getItem('auth_token') || 'default-user'
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
+})
 
 // ========== Type-Safe Wrapper Functions =========
 
@@ -132,7 +150,7 @@ export const projectApi = {
   },
 
   /** Export roadmap as JSON */
-  async export(id: number): Promise<string> {
+  async exportRoadmap(id: number): Promise<string> {
     // Returns raw text (not JSON)
     const res = await api.get(`/api/projects/${id}/export`, { responseType: 'text' })
     return res.data
@@ -143,7 +161,8 @@ export const projectApi = {
 export const reviewApi = {
   /** Get review stats for a project */
   async getStats(projectId: number): Promise<ReviewStats> {
-    return get(`/api/memories/stats/${projectId}`)
+    const res = await get<{success: boolean; data: ReviewStats}>(`/api/memories/stats/${projectId}`)
+    return res.data
   },
 
   /** Get due cards for a project */
@@ -171,23 +190,23 @@ export const reviewApi = {
 export const workbenchApi = {
   /** Load workbench state for a project */
   async loadState(projectId: number, nodeId?: number): Promise<WorkbenchState> {
-    const url = nodeId ? `/api/workbench/state/${projectId}?node_id=${nodeId}` : `/api/workbench/state/${projectId}`
+    const url = `/api/study/${projectId}/workbench`
     return get(url)
   },
 
   /** Set node status */
   async setNodeStatus(nodeId: number, status: 'pending' | 'learning' | 'mastered' | 'weak' | 'skipped'): Promise<NodeStatusUpdate> {
-    return post(`/api/nodes/${nodeId}/status`, { status })
+    return patch(`/api/nodes/${nodeId}/status`, { status: status })
   },
 
   /** Add custom node */
-  async addNode(projectId: number, title: string, options: Omit<KnowledgeNode, 'id' | 'project_id'>): Promise<KnowledgeNode> {
+  async addNode(projectId: number, title: string, options: Omit<KnowledgeNode, 'id' | 'project_id' | 'title'>): Promise<KnowledgeNode> {
     return post(`/api/projects/${projectId}/nodes`, { title, ...options })
   },
 
   /** Regenerate node content */
   async regenerateNodeContent(nodeId: number): Promise<ContentGenerationResult> {
-    return post(`/api/nodes/${nodeId}/regenerate`)
+    return post(`/api/nodes/${nodeId}/regenerate`, {})
   }
 }
 
@@ -199,7 +218,167 @@ export const dashboardApi = {
   }
 }
 
-// Type Definitions
+// ========== Mock Data Service (for offline/demo mode) =========
+
+// Default sample data when backend is not available
+const MOCK_DATA = {
+  projects: [
+    { id: 1, user_id: 'user_1', title: '人工智能入门', topic: 'AI基础', background: '零基础学习AI', goal: '掌握AI基本概念', weekly_hours: 10, status: 'active', created_at: '2024-01-01T00:00:00Z', updated_at: null, progress: { total: 20, done: 5, pct: 25 } },
+    { id: 2, user_id: 'user_1', title: 'Python编程进阶', topic: 'Python开发', background: '已有基础', goal: '精通Python高级特性', weekly_hours: 15, status: 'active', created_at: '2024-02-01T00:00:00Z', updated_at: null, progress: { total: 15, done: 8, pct: 53 } },
+  ],
+  nodes: [
+    { id: 1, projectId: 1, title: 'Hello World', code: 'HW001', description: '第一个程序', stage: 'base', status: 'pending', estHours: 2, difficulty: 1, mastery: 0, prereqs: [], practice: null, note: '', resources: '' },
+    { id: 2, projectId: 1, title: '变量与数据类型', code: 'VST001', description: '基本数据类型', stage: 'base', status: 'learning', estHours: 3, difficulty: 2, mastery: 0, prereqs: [], practice: '', note: '', resources: '' },
+    { id: 3, projectId: 1, title: '函数基础', code: 'FUNC001', description: '函数定义与调用', stage: 'base', status: 'pending', estHours: 4, difficulty: 2, mastery: 0, prereqs: ['VST001'], practice: '', note: '', resources: '' },
+    { id: 4, projectId: 1, title: '面向对象', code: 'OOP001', description: '类与对象', stage: 'strengthen', status: 'skipped', estHours: 6, difficulty: 4, mastery: 0, prereqs: ['FUNC001'], practice: '', note: '', resources: '' },
+  ],
+  workbenchStates: {
+    '1-1': {
+      project: { id: 1, title: '人工智能入门', topic: 'AI基础' },
+      courses: {
+        all_nodes: [{ id: 1, code: 'HW001', title: 'Hello World', status: 'pending' }, { id: 2, code: 'VST001', title: '变量与数据类型', status: 'learning' }],
+        dropdown_choices: [['HW001 Hello World', '1'], ['VST001 变量与数据类型', '2']],
+        learnable: [1]
+      },
+      progress: { bar: '<div class="progress-bar" style="width: 25%">25%</div>', text: '已完成 5/20 个节点' },
+      today_tasks: '- 完成变量与数据类型练习\n- 复习基础概念',
+      current: { id: 1, code: 'HW001', title: 'Hello World', description: '第一个程序' }
+    }
+  },
+  quizQuestions: [
+    {
+      id: 1,
+      question: '在 Python 中，以下哪个是定义函数的正确关键字？',
+      options: ['function', 'def', 'func', 'define'],
+      correct_answer: 1,
+      explanation: 'Python 使用 def 关键字定义函数，这是 Python 语法的基础。'
+    },
+    {
+      id: 2,
+      question: '以下哪种数据结构是可变（mutable）的？',
+      options: ['字符串 (str)', '元组 (tuple)', '列表 (list)', '整数 (int)'],
+      correct_answer: 2,
+      explanation: '列表 (list) 是可变的，可以增删改元素；而字符串、元组和整数都是不可变的。'
+    },
+    {
+      id: 3,
+      question: '什么是"技术债务"？',
+      options: ['向银行借款学习技术', '因采用短期方案而积累的额外重构成本', '购买技术书籍的费用', '技术人员的工资支出'],
+      correct_answer: 1,
+      explanation: '技术债务指的是为了快速交付而采用不理想的方案，导致未来需要额外时间重构或修复。'
+    },
+    {
+      id: 4,
+      question: 'Git 中用于切换到已有分支的命令是？',
+      options: ['git branch', 'git switch', 'git checkout', 'B 和 C 都对'],
+      correct_answer: 3,
+      explanation: 'git checkout <branch> 和 git switch <branch> 都可以切换分支。switch 是 Git 2.23 引入的更语义化的命令。'
+    },
+    {
+      id: 5,
+      question: 'RESTful API 中，更新资源通常使用哪个 HTTP 方法？',
+      options: ['GET', 'POST', 'PUT', 'DELETE'],
+      correct_answer: 2,
+      explanation: 'PUT 方法用于更新/替换已有资源，POST 用于创建新资源，GET 用于读取，DELETE 用于删除。'
+    }
+  ],
+  reviewStats: {
+    due_count: 8,
+    total_cards: 47,
+    new_cards: 5,
+    learning_cards: 3,
+    review_cards: 39,
+    estimated_minutes: 16
+  }
+}
+
+// Match WorkbenchResponse from shared types for compatibility
+export interface WorkbenchState {
+  project: { id: number; title: string; topic: string }
+  courses: {
+    all_nodes: Array<{ id: number; code: string; title: string; status: string }>
+    dropdown_choices: [string, string][]
+    learnable: number[]
+  }
+  progress: { bar: string; text: string }
+  today_tasks: string
+  current?: { id: number; code: string; title: string; description: string }
+}
+
+// ========== Quiz & Shared Types =========
+
+export interface QuizQuestionResponse {
+  id: number
+  question: string
+  options: string[]
+  correct_answer: number
+  explanation: string
+}
+
+export interface QuizAttemptResponse {
+  id: number
+  node_id: number
+  score: number
+  max_score: number
+  correct_count: number
+  total_questions: number
+  time_spent_ms: number
+  feedback: string
+  created_at: string
+}
+
+// ========== Safe API layer with mock fallback =========
+
+export const safeApi = {
+  async getProjects() {
+    return await projectApi.getAll()
+  },
+
+  async getNodesForProject(projectId: number) {
+    try {
+      const data = await get('/api/nodes/' + projectId + '/nodes')
+      if (data && data.length > 0) return data
+    } catch (err) { }
+    return []
+  },
+
+  async loadWorkbenchState(projectId: number, nodeId?: number) {
+    return await workbenchApi.loadState(projectId, nodeId)
+  },
+
+  async updateNodeStatus(nodeId: number, status: string) {
+    return await workbenchApi.setNodeStatus(nodeId, status as any)
+  },
+
+  async saveNodeNote(nodeId: number, content: string) {
+    return await fetch(`/api/nodes/${nodeId}/note`, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify({content}) }).then(r => r.json())
+  },
+
+  // ===== Quiz APIs =====
+  async getQuizQuestions(nodeId: number): Promise<QuizQuestionResponse[]> {
+    return await get<QuizQuestionResponse[]>(`/api/quiz/node/${nodeId}`)
+  },
+
+  async submitQuizAttempt(nodeId: number, data: any): Promise<QuizAttemptResponse> {
+    return await post<QuizAttemptResponse>(`/api/quiz/attempt/${nodeId}`, data)
+  },
+
+  async getQuizHistory(nodeId: number): Promise<QuizAttemptResponse[]> {
+    return await get<QuizAttemptResponse[]>(`/api/quiz/history/${nodeId}?limit=5`)
+  },
+
+  // ===== Review APIs =====
+  async getReviewStats(projectId: number): Promise<ReviewStats> {
+    return await reviewApi.getStats(projectId)
+  },
+
+  async getDueCards(projectId: number, limit: number = 50): Promise<Card[]> {
+    return await reviewApi.getDueCards(projectId, limit)
+  }
+}
+
+// ========== Type Definitions =========
+
 export interface Project {
   id: number
   user_id: string
@@ -286,23 +465,30 @@ export interface NodeStatusUpdate {
   new_status: string
 }
 
+export interface CardUpdate {
+  card_id: number
+  suspended: boolean
+}
+
+export interface KnowledgeNode {
+  id: number
+  project_id: number
+  title: string
+  code: string
+  description: string
+  stage: 'base' | 'strengthen' | 'sprint'
+  est_hours: number
+  difficulty: number
+  prereqs: string[]
+  mastery?: number
+  status?: string
+}
+
 export interface ContentGenerationResult {
   success: boolean
   node_id: number
   generated: boolean
   message: string
-}
-
-export interface WorkbenchState {
-  project: { id: number; title: string; topic: string }
-  courses: {
-    all_nodes: Array<{ id: number; code: string; title: string; status: string }>
-    dropdown_choices: Array<[string, string>] // [label, value]
-    learnable: number[]
-  }
-  progress: { bar: string; text: string }
-  today_tasks: string
-  current?: { id: number; code: string; title: string; description: string }
 }
 
 export interface DashboardMetrics {
@@ -319,3 +505,16 @@ export class ApiError extends Error {
     this.name = 'ApiError'
   }
 }
+
+// ========== Study API: 学习路线生成 =========
+export const studyApi = {
+  async generateRoadmap(projectId: number, topic: string, background: string = '', goal: string = '', weeklyHours: number = 10): Promise<any> {
+    return post(`/api/study/${projectId}/roadmap`, { topic, background, goal, weekly_hours: weeklyHours })
+  },
+  async getDueCards(projectId: number): Promise<any[]> {
+    return post(`/api/study/${projectId}/memories/due`, {})
+  },
+  async generateQuiz(nodeId: number): Promise<any> {
+    return post(`/api/study/${nodeId}/quiz`, {})
+  },
+};

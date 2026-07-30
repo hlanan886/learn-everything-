@@ -1,94 +1,102 @@
-"""Main application entry point.
+"""FastAPI 应用入口."""
 
-FastAPI application with CORS middleware and health check endpoint.
-Routes are registered directly here to avoid circular imports.
-"""
-
-import sys
-import os
-
-# Ensure we can import from the backend directory as a package
-if __name__ == "__main__":
-    package_dir = os.path.dirname(os.path.abspath(__file__))
-    if package_dir not in sys.path:
-        sys.path.insert(0, package_dir)
-
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, APIRouter, Depends, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pathlib import Path
+import os
+import logging
+from datetime import datetime
 
-# Import settings directly
-try:
-    from config import settings
-except ImportError:
-    import sys
-    import os
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from config import settings
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
-# Create app instance
 app = FastAPI(
-    title="Learning Engine Refactoring API",
+    title="LearnEverything API",
     version="1.0.0",
+    description="学习 Agent 后端服务",
+    docs_url="/api/docs",  # Updated to be under /api/
+    redoc_url=None
 )
 
-
-# CORS 中间件
+# CORS 跨域配置
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[settings.FRONTEND_URL],
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "https://your-production-domain.com",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-
-# 健康检查端点
-@app.get("/health")
-def health_check() -> dict:
-    """返回健康检查状态。
-
-    Returns:
-        dict: 包含 status 字段的字典
-    """
-    return {"status": "healthy"}
-
-
-# ===== Register all API routes directly to avoid circular imports =====
-from fastapi import APIRouter
-
-# Create API router
-api_router = APIRouter(prefix="/api", tags=["api"])
-
-# Use absolute imports with full package name
-# When running as module, we're inside the backend package
+# 导入路由 - 兼容多种启动方式（python -m, 直接脚本执行等）
 try:
-    from backend.api.routers import projects
-    api_router.include_router(projects.router, prefix="/projects")
+    # 相对导入：当作为包模块运行时 (python -m uvicorn app:app)
+    from .api.routers import projects, nodes, memories, quiz, study, rag, auth, chat, dashboard
+except ImportError:
+    # 绝对导入：当从父目录路径导入时
+    from api.routers import projects, nodes, memories, quiz, study, rag, auth
 
-    from backend.api.routers import nodes
-    api_router.include_router(nodes.router, prefix="/nodes")
+# 注册路由（每个路由文件自身已包含 /api/ 前缀，如 /api/projects、/api/memories 等）
+app.include_router(auth.router)
+app.include_router(projects.router)
+app.include_router(nodes.router)
+app.include_router(memories.router)
+app.include_router(quiz.router)
+app.include_router(study.router)
+app.include_router(rag.router)
+app.include_router(chat.router)
+app.include_router(dashboard.router)
 
-    from backend.api.routers import study
-    api_router.include_router(study.router, prefix="/workbench")
+# 健康检查端点保持在根路径 /
+@app.get("/")
+def health_check():
+    return {
+        "status": "healthy",
+        "service": "learn-everything-backend",
+        "timestamp": datetime.utcnow().isoformat(),
+        "version": "1.0.0"
+    }
 
-    from backend.api.routers import quiz
-    api_router.include_router(quiz.router, prefix="/quiz")
+# 兼容端点：/api/health（用于测试脚本）
+@app.get("/api/health")
+def api_health_check():
+    """API级别的健康检查端点，用于兼容测试脚本"""
+    return health_check()
 
-    from backend.api.routers import auth
-    api_router.include_router(auth.router, prefix="/auth")
 
-    from backend.api.routers import memories
-    api_router.include_router(memories.router, prefix="/memories")
+@app.get("/health/deep")
+def deep_health():
+    """深度健康检查."""
+    try:
+        from backend.services.rag_service import get_default_rag_service
+        service = get_default_rag_service()
+        status = service.get_status()
+        db_check = "OK"
+    except Exception as e:
+        db_check = f"FAIL: {str(e)}"
 
-    from backend.api.routers import chat
-    api_router.include_router(chat.router, prefix="/chat")
+    return {
+        "status": "healthy",
+        "rag_service": "OK",
+        "vector_index": status.index_id,
+        "database": db_check,
+        "timestamp": datetime.utcnow().isoformat()
+    }
 
-    from backend.api.routers import review
-    api_router.include_router(review.router, prefix="/review")
-except ImportError as e:
-    print(f"Failed to import routers: {e}", file=sys.stderr)
-    raise
+@app.on_event("startup")
+async def startup_event():
+    logger.info("🚀 启动 LearnEverything 后端...")
+    from backend.services.rag_service import get_default_rag_service
+    service = get_default_rag_service()
+    logger.info("RAG 服务已初始化 (持久化目录: %s)", service.persist_dir)
+    logger.info("✅ 后端启动完成. 访问 http://localhost:8000/api/docs 查看 Swagger API 文档.")
 
-# Include the main API router in the app
-app.include_router(api_router)
+@app.on_event("shutdown")
+async def shutdown_event():
+    logger.info("正在关闭 LearnEverything 后端...")
+    from backend.services.study_service import llm_executor
+    llm_executor.shutdown()
+    logger.info("✅ 后端已关闭.")

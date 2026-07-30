@@ -1,28 +1,44 @@
-ktem_app_data/
-kotaemon/ktem_app_data/
-**/__pycache__/
-**/*.pyc
-**/.pytest_cache/
-**/.venv/
-kotaemon/.venv/
-**/node_modules/
+# ── 环境变量 ────────────────────────────────────────────
 .env
-kotaemon/.env
-.tmp/
-.uv-cache/
-*.log
-.runtime_*.log
-page_check.html
-*_check.html
-build/
-dist/
-nul
-.next/
-node_modules/
+.env.local
+*.env
+
+# ── Python ──────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.egg-info/
 .venv/
 venv/
-__pycache__/
-.env
+
+# ── Node ────────────────────────────────────────────────
+node_modules/
+.next/
+
+# ── IDE ─────────────────────────────────────────────────
+.vscode/
+.idea/
+
+# ── 运行时生成的文件 ───────────────────────────────────
+test_database.db
+chroma_db/
+*.db
+
+# ── 系统文件 ────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+# ── 构建产物 ────────────────────────────────────────────
+dist/
+build/
+*.tsbuildinfo
+
+# ── 临时脚本 ────────────────────────────────────────────
+fix-*.js
+fix-*.ts
+fix-*.py
+_fix_*
+body.json
+chatbody.json
+
+# ── 日志 ─────────────────────────────────────────────────
 *.log
-Dockerfile
-fly.toml
+npm-debug.log*
