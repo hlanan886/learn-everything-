@@ -115,6 +115,13 @@ export function del<T>(url: string): Promise<T> {
   return api.delete(url).then(res => res.data)
 }
 
+/**
+ * Generic PATCH request
+ */
+export function patch<T, D = unknown>(url: string, data: D): Promise<T> {
+  return api.patch(url, data).then(res => res.data)
+}
+
 // ========== Domain-Specific API Methods =========
 
 // Project APIs
@@ -293,16 +300,22 @@ const MOCK_DATA = {
 }
 
 // Match WorkbenchResponse from shared types for compatibility
+// 与后端 /api/study/{pid}/workbench 真实返回对齐（camelCase）
 export interface WorkbenchState {
-  project: { id: number; title: string; topic: string }
+  project: { id: number; title: string; topic: string } | null
   courses: {
     all_nodes: Array<{ id: number; code: string; title: string; status: string }>
     dropdown_choices: [string, string][]
     learnable: number[]
-  }
-  progress: { bar: string; text: string }
-  today_tasks: string
+  } | any[]
+  progress: { bar: string; text: string } | string | null
+  todayTasks?: string | null
+  today_tasks?: string | null
+  currentNode?: any
   current?: { id: number; code: string; title: string; description: string }
+  envStatus?: string | null
+  chatHistory?: Array<{ role: string; content: string }>
+  _note?: string
 }
 
 // ========== Quiz & Shared Types =========
@@ -334,9 +347,9 @@ export const safeApi = {
     return await projectApi.getAll()
   },
 
-  async getNodesForProject(projectId: number) {
+  async getNodesForProject(projectId: number): Promise<any[]> {
     try {
-      const data = await get('/api/nodes/' + projectId + '/nodes')
+      const data = await get<any[]>('/api/nodes/' + projectId + '/nodes')
       if (data && data.length > 0) return data
     } catch (err) { }
     return []
@@ -516,5 +529,72 @@ export const studyApi = {
   },
   async generateQuiz(nodeId: number): Promise<any> {
     return post(`/api/study/${nodeId}/quiz`, {})
+  },
+};
+
+// ========== Config API: LLM 配置同步 =========
+export const configApi = {
+  async saveLlmConfig(cfg: { api_key?: string; base_url?: string; chat_model?: string; embed_model?: string }): Promise<{ success: boolean; configured: boolean; message: string }> {
+    return post('/api/config/llm', cfg)
+  },
+  async getLlmStatus(): Promise<{ configured: boolean; base_url?: string; chat_model?: string; embed_model?: string; key_masked?: string }> {
+    return get('/api/config/llm/status')
+  },
+  async clearLlmConfig(): Promise<{ success: boolean; configured: boolean }> {
+    return post('/api/config/llm/clear', {})
+  },
+};
+
+// ========== Chat API: AI 对话（含 SSE 流式） =========
+export interface ChatSendResult {
+  reply: string
+  mode: string
+  sources?: Array<{ index: number; file_name: string; highlight: string; snippet: string }>
+}
+
+export const chatApi = {
+  async sendMessage(projectId: number, nodeId: number, message: string, mode: string = 'chat', history: Array<{ role: string; content: string }> = []): Promise<ChatSendResult> {
+    return post<ChatSendResult>('/api/chat/', { project_id: projectId, node_id: nodeId, message, mode, history })
+  },
+  async extractMemories(mode: 'feynman' | 'summary', projectId: number, nodeId: number): Promise<{ extracted: number }> {
+    return post('/api/memories/extract', { mode, project_id: projectId, node_id: nodeId })
+  },
+};
+
+// ========== RAG API: 资料库 =========
+export interface RagFileInfo {
+  file_name: string
+  file_type: string
+  chunk_count: number
+  uploaded_at: string
+}
+
+export interface RagSearchResult {
+  page_content: string
+  metadata: Record<string, any>
+  highlight: string
+  relevance_score: number
+}
+
+export const ragApi = {
+  async uploadFile(file: File): Promise<{ success: boolean; message: string }> {
+    // 注意：上传必须用 FormData + 让 axios 自动设置 multipart 头
+    // （api 实例默认 Content-Type: application/json，直接传 FormData 会被覆盖）
+    const fd = new FormData()
+    fd.append('file', file)
+    const resp = await api.post('/api/rag/upload/file', fd)
+    return resp.data
+  },
+  async search(query: string, top_k = 3, file_type?: string, source?: string): Promise<RagSearchResult[]> {
+    return post<RagSearchResult[]>('/api/rag/search', { query, top_k, file_type, source })
+  },
+  async getStatus(): Promise<{ doc_count: number }> {
+    return get('/api/rag/status')
+  },
+  async getFiles(): Promise<RagFileInfo[]> {
+    return get<RagFileInfo[]>('/api/rag/files')
+  },
+  async resetIndex(): Promise<{ success: boolean }> {
+    return post('/api/rag/reset', {})
   },
 };

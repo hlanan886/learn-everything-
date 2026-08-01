@@ -120,7 +120,7 @@ export default function ProjectDropdown({ projects, selectedId, onSelect }: {
                     <span className={`text-[10px] px-1.5 py-0.5 rounded ${getStatusColor(project.status)}`}>{getStatusLabel(project.status)}</span>
                     {project.progress > 0 && (
                       <div className="w-12 h-1 bg-cyan-950/50 rounded overflow-hidden">
-                        <div className="h-full bg-gradient-to-r from-cyan-500 to-blue-500 transition-all duration-500" style={`${project.progress}%`}></div>
+                        <div className="h-full bg-gradient-to-r from-cyan-500 to-blue-500 transition-all duration-500" style={{ width: `${project.progress}%` }}></div>
                       </div>
                     )}
                   </div>

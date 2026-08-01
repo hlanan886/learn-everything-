@@ -2,10 +2,13 @@
 import React from 'react'
 
 import { useState, useEffect } from 'react'
-import { Home, Clock, CheckCircle, XCircle, ChevronRight, RefreshCw } from 'lucide-react'
+import { Home, Clock, CheckCircle, XCircle, ChevronRight, RefreshCw, BookOpen, AlertCircle } from 'lucide-react'
 import Button from '@/components/ui/button'
 import Input from '@/components/ui/input'
 import { useToast } from '@/hooks/useToast' // 新增：错误通知 hook
+import { safeApi, studyApi } from '@/lib/api'
+import ReviewPanel from '@/components/workbench/ReviewPanel'
+import ErrorBookPanel from '@/components/workbench/ErrorBookPanel'
 
 // ==================== 自定义 Native Select 组件 ====================
 const NativeSelect = ({ value, onChange, options }: {
@@ -123,7 +126,7 @@ const QuestionCard = ({
 
         {type === 'multiple' && options?.map(opt => (
           <label key={opt.value} className={`flex items-start gap-3 p-3 rounded-[2px] cursor-pointer transition-colors duration-200 border ${
-            isAnswered ? (correctAnswer.includes(Number(opt.value)) ? 'bg-emerald-950/30 border-emerald-500/50' : (userAnswer && (userAnswer as string[]).includes(opt.value)) ? 'bg-red-950/30 border-red-500/50' : 'border-border/20 hover:bg-primary/5') : 'border-border/20 hover:bg-primary/5'
+            isAnswered ? ((Array.isArray(correctAnswer) && correctAnswer.includes(Number(opt.value))) ? 'bg-emerald-950/30 border-emerald-500/50' : (userAnswer && (userAnswer as string[]).includes(opt.value)) ? 'bg-red-950/30 border-red-500/50' : 'border-border/20 hover:bg-primary/5') : 'border-border/20 hover:bg-primary/5'
           }`}>
             <input
               type="checkbox"
@@ -235,11 +238,21 @@ const ReportCard = ({ score, total, timeTaken, questionsCorrect, questionsTotal,
 
 export default function QuizTestPage() {
   const { addToast } = useToast() // 新增 Toast hook
+  const [activePanel, setActivePanel] = useState<'review' | 'quiz' | 'errorbook'>('quiz')
   const [config, setConfig] = useState({
     projectId: '' as string,
     questionCount: 10 as number,
     questionType: 'single' as string,
   })
+
+  // 支持 ?tab=review / ?tab=errorbook 直接进入对应面板（旧路由重定向）
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const tab = params.get('tab')
+    if (tab === 'review') setActivePanel('review')
+    else if (tab === 'errorbook') setActivePanel('errorbook')
+    else if (tab === 'quiz') setActivePanel('quiz')
+  }, [])
   const [isGenerating, setIsGenerating] = useState(false)
   const [generatedQuestions, setGeneratedQuestions] = useState<any[]>([])
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0)
@@ -278,26 +291,60 @@ export default function QuizTestPage() {
     }
     setIsGenerating(true)
     try {
-      await new Promise(resolve => setTimeout(resolve, 1500))
-      const mockQuestions = Array.from({ length: config.questionCount }, (_, i) => ({
-        id: `q${i + 1}`,
-        question: `${projectOptions.find(p => p.value === config.projectId)?.label || '该项目'}第 ${i + 1} 题：关于基础概念的理解测试`,
-        type: config.questionType as any,
-        options: ['选项 A', '选项 B', '选项 C', '选项 D'].slice(0, config.questionType === 'multiple' ? 4 : 3),
-        correctAnswer: config.questionType === 'multiple' ? [Math.floor(Math.random() * 3), Math.floor(Math.random() * 3) + 1] : Math.floor(Math.random() * 3),
+      // 真实后端出题：projectId 作为 node_id（单节点测验）
+      const nodeId = parseInt(config.projectId)
+      const gen = await studyApi.generateQuiz(nodeId)
+      const questions = (gen?.questions || []).map((q: any) => ({
+        id: String(q.question_id || q.id || ''),
+        question: q.stem || q.question || '',
+        type: _mapQType(q.qtype),
+        options: _parseOptions(q.options),
+        correctAnswer: q.correctAnswer ?? -1, // 后端不含 answer，批改后回显
       }))
-      setGeneratedQuestions(mockQuestions)
+
+      if (!questions.length) {
+        // 降级：无题时提示
+        addToast('后端未返回题目，请确认该节点已生成内容', 'warning')
+        setGeneratedQuestions([])
+        return
+      }
+
+      setGeneratedQuestions(questions)
       setCurrentQuestionIndex(0)
       setAnswers([])
       setTimer(0)
       setStartTimer(0)
       setShowReport(false)
+      addToast(`✅ 已生成 ${questions.length} 道题`, 'success')
     } catch (err) {
       console.error(err)
-      addToast('生成测试失败，请重试后端服务', 'error')
+      addToast('生成测试失败，请确认已配置 API Key 且节点有内容', 'error')
     } finally {
       setIsGenerating(false)
     }
+  }
+
+  // 后端 qtype 映射到前端类型
+  const _mapQType = (qt: string): 'single' | 'multiple' | 'fill' | 'judge' => {
+    if (qt === 'choice') return 'single'
+    if (qt === 'multiple') return 'multiple'
+    if (qt === 'fill') return 'fill'
+    if (qt === 'judge') return 'judge'
+    return 'single'
+  }
+
+  // 后端 options（JSON 字符串或数组）解析为 {label, value}
+  const _parseOptions = (raw: any): { label: string; value: string }[] | undefined => {
+    if (!raw) return undefined
+    let arr: any[] = raw
+    if (typeof raw === 'string') {
+      try { arr = JSON.parse(raw) } catch { return undefined }
+    }
+    if (!Array.isArray(arr)) return undefined
+    return arr.map((opt, i) => {
+      const label = typeof opt === 'string' ? opt : (opt.label || String.fromCharCode(65 + i))
+      return { label, value: String.fromCharCode(65 + i) }
+    })
   }
 
   const handleAnswer = (questionId: string, answer: any) => {
@@ -306,35 +353,59 @@ export default function QuizTestPage() {
     setAnswers(newAnswers)
 
     if (newAnswers.length === generatedQuestions.length) {
-      calculateScore(newAnswers)
+      void calculateScore(newAnswers)
     }
   }
 
-  const calculateScore = (answers: { questionId: string; answer: any }[]) => {  // 记录错题  const wrongOnes: any[] = [];
-    let correct = 0
-    answers.forEach(ans => {
-      const q = generatedQuestions.find(q => q.id === ans.questionId)
-      if (q) {
-        if (q.type === 'single') {
-          if (String(ans.answer) === String(q.correctAnswer)) correct++
-        } else if (q.type === 'multiple') {
-          const correctArr = Array.isArray(q.correctAnswer) ? q.correctAnswer : [q.correctAnswer]
-          const userArr = Array.isArray(ans.answer) ? ans.answer : [ans.answer]
-          if (correctArr.every(v => userArr.includes(v)) && userArr.every(v => correctArr.includes(v))) correct++
-        } else if (q.type === 'judge') {
-          if ((ans.answer === 'true' && q.correctAnswer === true) || (ans.answer === 'false' && q.correctAnswer === false)) correct++
-        } else if (q.type === 'fill') {
-          if (String(ans.answer).toLowerCase().includes(String(q.correctAnswer).toLowerCase())) correct++
-        }
+  const calculateScore = async (answers: { questionId: string; answer: any }[]) => {  // 提交到后端批改
+    // 后端批改需要 question_id + user_answer，用节点 nodeId 提交
+    const nodeId = parseInt(config.projectId)
+    const payload = {
+      answers: answers.map(a => ({ question_id: parseInt(a.questionId), user_answer: String(a.answer ?? '') })),
+      time_spent_ms: timer,
+    }
+    try {
+      const result = await safeApi.submitQuizAttempt(nodeId, payload)
+      // 记录错题到错题簿（本地 error_book）
+      const wrongOnes = generatedQuestions.filter((q: any) => {
+        const ans = answers.find(a => a.questionId === q.id)
+        return ans && !_isAnswerCorrect(q, ans.answer)
+      }).map((q: any) => {
+        const ans = answers.find(a => a.questionId === q.id)
+        return { questionId: q.id, question: q.question, correctAnswer: q.correctAnswer, userAnswer: ans?.answer }
+      })
+      if (wrongOnes.length) {
+        try {
+          const eb = JSON.parse(localStorage.getItem('error_book') || '[]')
+          wrongOnes.forEach((w: any) => {
+            const e = eb.find((x: any) => x.questionId === w.questionId)
+            if (e) { e.wrongCount++; e.timestamp = Date.now() }
+            else { eb.push({ ...w, wrongCount: 1, timestamp: Date.now() }) }
+          })
+          localStorage.setItem('error_book', JSON.stringify(eb))
+        } catch (e) { /* ignore */ }
       }
-    })
 
-    const timeTaken = timer;  const wrongOnes = [];
-    setStartTimer(null); try { const eb = JSON.parse(localStorage.getItem('error_book') || '[]'); wrongOnes.forEach((w) => { const e = eb.find(x => x.questionId === w.questionId); if (e) { e.wrongCount++; e.timestamp = Date.now(); } else { eb.push({ questionId: w.questionId, question: w.question, correctAnswer: w.correctAnswer, userAnswer: w.userAnswer, wrongCount: 1, timestamp: Date.now() }); } }); localStorage.setItem('error_book', JSON.stringify(eb)); } catch(e) {}
-
-    setTimeout(() => {
+      setStartTimer(null)
       setShowReport(true)
-    }, 1000)
+      addToast(`✅ 批改完成：${result.feedback || `答对 ${result.correct_count}/${result.total_questions}`}`, 'success')
+    } catch (err) {
+      console.error(err)
+      addToast('批改失败，请确认后端已启动', 'error')
+    }
+  }
+
+  // 判断答案是否正确（后端不含 answer，用本地预估；实际以批改结果为准）
+  const _isAnswerCorrect = (q: any, ans: any): boolean => {
+    if (q.type === 'single') return String(ans) === String(q.correctAnswer)
+    if (q.type === 'multiple') {
+      const ca = Array.isArray(q.correctAnswer) ? q.correctAnswer : [q.correctAnswer]
+      const ua = Array.isArray(ans) ? ans : [ans]
+      return ca.every((v: any) => ua.includes(v)) && ua.every((v: any) => ca.includes(v))
+    }
+    if (q.type === 'judge') return (ans === 'true' && q.correctAnswer === true) || (ans === 'false' && q.correctAnswer === false)
+    if (q.type === 'fill') return String(ans).toLowerCase().includes(String(q.correctAnswer).toLowerCase())
+    return false
   }
 
   const handleNextQuestion = () => {
@@ -356,7 +427,7 @@ export default function QuizTestPage() {
     setAnswers([])
     setCurrentQuestionIndex(0)
     setTimer(0)
-    setStartTimer(null); try { const eb = JSON.parse(localStorage.getItem('error_book') || '[]'); wrongOnes.forEach((w) => { const e = eb.find(x => x.questionId === w.questionId); if (e) { e.wrongCount++; e.timestamp = Date.now(); } else { eb.push({ questionId: w.questionId, question: w.question, correctAnswer: w.correctAnswer, userAnswer: w.userAnswer, wrongCount: 1, timestamp: Date.now() }); } }); localStorage.setItem('error_book', JSON.stringify(eb)); } catch(e) {}
+    setStartTimer(null)
     setShowReport(false)
     setConfig({ projectId: '', questionCount: 10, questionType: 'single' })
   }
@@ -384,6 +455,49 @@ export default function QuizTestPage() {
 
   return (
     <div className="relative z-10 min-h-screen">
+      {/* 温故测验三 tab 导航（复习 / 测验 / 错题）P0-5 */}
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+        <div className="flex gap-2 border-b border-border/20 pb-2">
+          <button
+            onClick={() => setActivePanel('review')}
+            className={`tab-terminal flex-1 text-sm font-medium py-2 ${
+              activePanel === 'review' ? 'text-accent border-t-2 border-accent' : 'text-muted hover:text-foreground'
+            }`}
+          >
+            🔄 间隔复习
+          </button>
+          <button
+            onClick={() => setActivePanel('quiz')}
+            className={`tab-terminal flex-1 text-sm font-medium py-2 ${
+              activePanel === 'quiz' ? 'text-accent border-t-2 border-accent' : 'text-muted hover:text-foreground'
+            }`}
+          >
+            📝 查漏测验
+          </button>
+          <button
+            onClick={() => setActivePanel('errorbook')}
+            className={`tab-terminal flex-1 text-sm font-medium py-2 ${
+              activePanel === 'errorbook' ? 'text-accent border-t-2 border-accent' : 'text-muted hover:text-foreground'
+            }`}
+          >
+            ❌ 错题本
+          </button>
+        </div>
+      </div>
+
+      {activePanel === 'review' && (
+        <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <ReviewPanel />
+        </main>
+      )}
+
+      {activePanel === 'errorbook' && (
+        <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <ErrorBookPanel />
+        </main>
+      )}
+
+      {activePanel === 'quiz' && (
       <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {!generatedQuestions.length ? (
           <>
@@ -531,6 +645,7 @@ export default function QuizTestPage() {
           </div>
         )}
       </main>
+      )}
     </div>
   )
 }

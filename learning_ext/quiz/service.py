@@ -87,6 +87,7 @@ def generate_quiz(
     try:
         from learning_ext.memory.service import MemoryService
         from learning_ext.memory.provider import SQLiteMemoryProvider
+        from learning_ext.db.engine import engine
 
         mem_svc = MemoryService(SQLiteMemoryProvider(engine))
         mem_ctx = mem_svc.build_context_for_quiz(user_id, node_ids=node_ids)

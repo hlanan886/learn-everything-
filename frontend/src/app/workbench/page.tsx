@@ -36,11 +36,11 @@ export default function Workbench() {
     try {
       const response = await safeApi.getProjects()
       const summaryProjects = (response || []).map((p) => ({
-        id: p.id || p.projectId || Math.floor(Math.random() * 99999),
+        id: p.id || Math.floor(Math.random() * 99999),
         title: p.title || '\u672a\u547d\u540d',
         topic: p.topic || '',
         progress: 0,
-        status: 'active'
+        status: 'active' as const
       }))
       setProjects(summaryProjects)
       if (!projectId && summaryProjects.length > 0) {
@@ -61,7 +61,7 @@ export default function Workbench() {
       if (!responseNodes || responseNodes.length === 0) {
         // 无节点时创建默认节点以便工作台可使用
         const defaultNodes = ['变量与数据类型','条件判断语句','循环结构','函数定义','数组操作'].map((t,i) => ({
-          id: -(i+1), projectId: pid, title: t, code: 'N'+(i+1).toString(), description: t+'基本概念',stage: i<2?'base':i<4?'strengthen':'sprint',status:'pending',estHours:2,difficulty:1+i,mastery:0,prereqs:[],practice:'',note:'',resources:[]
+          id: -(i+1), projectId: pid, title: t, code: 'N'+(i+1).toString(), description: t+'基本概念',stage: (i<2?'base':i<4?'strengthen':'sprint') as 'base'|'strengthen'|'sprint',status: 'pending' as const,estHours:2,difficulty:1+i,mastery:0,prereqs:[],practice:'',note:'',resources:[]
         }));
         setNodes(defaultNodes); return defaultNodes;
       }
@@ -95,7 +95,7 @@ export default function Workbench() {
   }
 
   // ── 状态转换辅助函数 ────────────────────────────────
-  const getStageLabel = (stage: number): string => {
+  const getStageLabel = (stage: number): 'base' | 'strengthen' | 'sprint' => {
     switch (stage) {
       case 1: return 'base'
       case 2: return 'strengthen'
@@ -104,7 +104,7 @@ export default function Workbench() {
     }
   }
 
-  const getStatusLabel = (status: string): string => {
+  const getStatusLabel = (status: string): 'pending' | 'learning' | 'mastered' | 'weak' | 'skipped' => {
     // 后端状态 → 前端标准化状态
     if (status === 'active') return 'learning'
     if (status === 'completed') return 'mastered'
@@ -177,12 +177,12 @@ export default function Workbench() {
         const selectedNode = nid ? nodes.find(n => n.id === nid) : nodes[0]
         setWorkbenchState({
           project: { id: pid || 1, title: realState.project?.title || '', topic: realState.project?.topic || '' },
-          progress: realState.progress || '',
-          todayTasks: realState.todayTasks || '',
+          progress: (realState.progress as any) || '',
+          todayTasks: (realState.todayTasks || realState.today_tasks || '') as any,
           currentNode: mapBackendNodeToFrontend(selectedNode || realState.currentNode),
-          envStatus: realState.envStatus || null,
-          chatHistory: realState.chatHistory || [],
-          courses: realState.courses || []
+          envStatus: (realState.envStatus as any) || null,
+          chatHistory: (realState.chatHistory || []) as any,
+          courses: (realState.courses || []) as any
         })
         return
       }
@@ -253,7 +253,7 @@ export default function Workbench() {
         <div className="flex h-[calc(100vh-56px)] overflow-hidden">
           {/* Left Sidebar */}
           <aside className="w-72 lg:w-80 flex-shrink-0 border-r border-cyan-900/20" style={{ background: 'rgba(2,6,23,0.4)' }}>
-            <ProjectDropdown projects={projects} selectedId={projectId} onSelect={setProjectId} />
+            <ProjectDropdown projects={projects as any} selectedId={projectId} onSelect={setProjectId} />
 
             {currentNode ? (
               <>

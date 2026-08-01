@@ -113,6 +113,12 @@ async def get_index_status(service: RAGService = Depends(get_rag_service)):
     """获取向量索引状态."""
     return service.get_status()
 
+
+@router.get("/files")
+async def list_files(service: RAGService = Depends(get_rag_service)):
+    """列出已入库文件（聚合去重）."""
+    return service.list_files()
+
 @router.post("/reset", response_model=Dict[str, Any])
 async def reset_index(service: RAGService = Depends(get_rag_service)):
     """重置向量索引."""

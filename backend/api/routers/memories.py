@@ -154,3 +154,53 @@ def toggle_card_suspend(card_id: int, suspended: bool = True, db: Session = Depe
     db.commit()
     db.refresh(card)
     return {"card_id": card.id, "suspended": card.suspended}
+
+
+# ── 记忆提取（P0-2：extractor 写侧触发） ──────────────────────────
+
+
+class MemoryExtractRequest(BaseModel):
+    mode: str  # "feynman" | "summary"
+    project_id: int
+    node_id: int
+    user_id: str = "default"
+
+
+@router.post("/extract")
+def extract_memories(request: MemoryExtractRequest):
+    """从最近对话提取长期记忆（费曼完成/手动总结时前端触发）.
+
+    Returns:
+        {"extracted": N}
+    """
+    try:
+        from learning_ext.db.engine import engine
+        from learning_ext.memory.service import MemoryService
+        from learning_ext.memory.provider import SQLiteMemoryProvider
+        from learning_ext.memory.conversation import ConversationService
+        from learning_ext.memory.extractor import (
+            extract_from_feynman_finish,
+            extract_summary,
+        )
+
+        svc = MemoryService(SQLiteMemoryProvider(engine))
+        conv = ConversationService(engine)
+        history = conv.resume_session(
+            request.user_id, request.project_id, request.node_id, request.mode
+        )
+
+        if not history:
+            return {"extracted": 0, "message": "暂无对话历史可提取"}
+
+        if request.mode == "feynman":
+            count = extract_from_feynman_finish(
+                svc, request.user_id, history, node_title=f"node-{request.node_id}"
+            )
+        else:
+            count = extract_summary(svc, request.user_id, history)
+
+        return {"extracted": count}
+    except Exception as e:
+        logger = __import__("logging").getLogger(__name__)
+        logger.warning("记忆提取失败: %s", e)
+        raise HTTPException(status_code=500, detail=f"记忆提取失败: {str(e)}")

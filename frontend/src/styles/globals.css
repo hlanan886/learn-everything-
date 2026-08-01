@@ -5,33 +5,33 @@
 /* ===== 核心配色：硬核终端风格 ===== */
 @layer base {
   :root {
-    /* Core background — pure black for immersive terminal feel */
-    --background: 0 0% 0%;
+    /* Core background — 极深蓝黑（原纯黑太刺眼），保留沉浸感同时提升可读性 */
+    --background: 222 47% 6%;
     --foreground: 210 40% 98%;
 
-    /* Card/module background — very dark gray-blue to distinguish levels */
-    --card: 222 47% 4%;
+    /* Card/module background — 略提亮，减少纯黑大区域 */
+    --card: 222 47% 8%;
     --card-foreground: 210 40% 98%;
 
     /* Primary color — neon cyan for buttons, highlights, active states */
     --primary: 185 100% 50%;
     --primary-foreground: 0 0% 0%; /* Black text on cyan background */
 
-    /* Secondary background — slightly lighter than card for sidebars/inputs */
-    --secondary: 217 33% 10%;
+    /* Secondary background — 提亮输入框/侧栏底色，与正文区分 */
+    --secondary: 217 33% 14%;
     --secondary-foreground: 210 40% 98%;
 
-    /* Dimmed info — dark gray for less important text */
-    --muted: 217 33% 10%;
-    --muted-foreground: 215 20% 65%;
+    /* Dimmed info — 提亮灰字，保证小字可读 */
+    --muted: 217 33% 14%;
+    --muted-foreground: 215 22% 72%;
 
     /* Accent color — for hover states or special markers */
     --accent: 185 100% 50%;
     --accent-foreground: 0 0% 0%;
 
-    /* Border — very subtle dark border for clean interface */
-    --border: 217 33% 15%;
-    --input: 217 33% 15%;
+    /* Border — 提亮边框，输入框边界可见 */
+    --border: 217 33% 22%;
+    --input: 217 33% 22%;
 
     /* Warning color — red, but brighter on dark background */
     --destructive: 0 62.8% 30.6%;
@@ -45,6 +45,12 @@
   body {
     font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
     background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+  }
+
+  /* 选中文本高对比（提升可读性） */
+  ::selection {
+    background: hsl(var(--primary) / 0.35);
     color: hsl(var(--foreground));
   }
 

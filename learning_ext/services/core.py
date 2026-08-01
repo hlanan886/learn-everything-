@@ -431,29 +431,15 @@ def chat_stream(
 ) -> Generator[Dict[str, Any], None, None]:
     """流式聊天响应生成器."""
     try:
-        from learning_ext.llm.client import get_llm_client
-        client = get_llm_client()
+        from learning_ext.llm.client import chat as llm_chat
 
         system_prompt = f"You are a helpful learning assistant discussing Node #{node_id}"
 
-        # 使用 async 调用，用 asyncio.run 同步包装
-        import asyncio
-
-        async def _get_response():
-            chunks = []
-            async for chunk in client.chat_stream(
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": query},
-                ],
-                stream=True,
-            ):
-                chunks.append(chunk)
-            return chunks
-
-        chunks = asyncio.run(_get_response())
-        for chunk in chunks:
-            yield {"chunk": chunk}
+        # client.chat 支持 stream=True，返回字符串迭代器
+        stream = llm_chat(query, system=system_prompt, stream=True)
+        for chunk in stream:
+            if chunk:
+                yield {"chunk": chunk}
 
         yield {"complete": True}
     except Exception as e:

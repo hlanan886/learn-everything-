@@ -34,13 +34,14 @@ app.add_middleware(
 # 导入路由 - 兼容多种启动方式（python -m, 直接脚本执行等）
 try:
     # 相对导入：当作为包模块运行时 (python -m uvicorn app:app)
-    from .api.routers import projects, nodes, memories, quiz, study, rag, auth, chat, dashboard
+    from .api.routers import projects, nodes, memories, quiz, study, rag, auth, chat, dashboard, config
 except ImportError:
     # 绝对导入：当从父目录路径导入时
-    from api.routers import projects, nodes, memories, quiz, study, rag, auth
+    from api.routers import projects, nodes, memories, quiz, study, rag, auth, chat, dashboard, config
 
 # 注册路由（每个路由文件自身已包含 /api/ 前缀，如 /api/projects、/api/memories 等）
 app.include_router(auth.router)
+app.include_router(config.router)
 app.include_router(projects.router)
 app.include_router(nodes.router)
 app.include_router(memories.router)
@@ -89,6 +90,12 @@ def deep_health():
 @app.on_event("startup")
 async def startup_event():
     logger.info("🚀 启动 LearnEverything 后端...")
+    # 确保所有数据库表存在（含 memory/conversation 表）
+    try:
+        from learning_ext.db.engine import ensure_tables
+        ensure_tables()
+    except Exception as e:
+        logger.warning("建表失败: %s", e)
     from backend.services.rag_service import get_default_rag_service
     service = get_default_rag_service()
     logger.info("RAG 服务已初始化 (持久化目录: %s)", service.persist_dir)

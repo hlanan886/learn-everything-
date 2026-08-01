@@ -1,7 +1,7 @@
 'use client'
 import React from 'react'
 import { useState, useEffect } from 'react'
-import { safeApi, studyApi, post } from '@/lib/api'
+import { safeApi, studyApi, post, put } from '@/lib/api'
 import { useToast } from '@/hooks/useToast'
 
 interface RoadmapNode {
@@ -13,18 +13,22 @@ interface RoadmapNode {
 interface RoadmapData {
   summary?: string
   stages: Array<{ stage: string; goal: string; nodes: RoadmapNode[] }>
+  _audit?: { score: number; verdict: string; problems: string[]; changes: string[] }
 }
 
 export default function PathGenerator() {
   const { addToast } = useToast()
   const [projects, setProjects] = useState<any[]>([])
+  const [projectId, setProjectId] = useState<number | null>(null)
   const [topic, setTopic] = useState('')
   const [background, setBackground] = useState('')
   const [goal, setGoal] = useState('')
   const [weeklyHours, setWeeklyHours] = useState(10)
   const [generating, setGenerating] = useState(false)
   const [roadmap, setRoadmap] = useState<RoadmapData | null>(null)
-  
+  const [replacing, setReplacing] = useState(false)
+  const [audit, setAudit] = useState<{ score: number; verdict: string; problems: string[]; changes: string[] } | null>(null)
+
   const [view, setView] = useState<'form' | 'preview'>('form')
 
   const removeNode = (si: number, ni: number) => {
@@ -60,11 +64,12 @@ export default function PathGenerator() {
     }
     setGenerating(true)
     setRoadmap(null)
+    setAudit(null)
     try {
       // 1. 尝试调用后端 API
       let pid = projectId
       if (!pid) {
-        const newProject = await post('/api/projects', { title: topic, topic, background, goal, weekly_hours: weeklyHours })
+        const newProject = await post<{ id?: number }>('/api/projects', { title: topic, topic, background, goal, weekly_hours: weeklyHours })
           .catch(() => null)
         if (newProject?.id) {
           pid = newProject.id
@@ -75,14 +80,19 @@ export default function PathGenerator() {
         const result = await studyApi.generateRoadmap(pid, topic, background, goal, weeklyHours)
           .catch(() => null)
         if (result?.roadmap) {
-          setRoadmap(typeof result.roadmap === 'string' ? JSON.parse(result.roadmap) : result.roadmap)
+          const r = typeof result.roadmap === 'string' ? JSON.parse(result.roadmap) : result.roadmap
+          setRoadmap(r)
+          // 提取审计（audit_and_rewrite_roadmap 会注入 _audit）
+          if (r?._audit) {
+            setAudit({ score: r._audit.score, verdict: r._audit.verdict, problems: r._audit.problems || [], changes: r._audit.changes || [] })
+          }
           setView('preview')
           addToast('✅ 学习路线生成成功！', 'success')
           setGenerating(false)
           return
         }
       }
-      // 2. 降级：本地模拟
+      // 2. 降级：本地模拟（无审计）
       await new Promise(r => setTimeout(r, 1000))
       const mockRoadmap: RoadmapData = {
         summary: '从基础到进阶的系统学习路径',
@@ -114,6 +124,31 @@ export default function PathGenerator() {
       addToast('❌ 生成失败：' + String(err), 'error')
     } finally {
       setGenerating(false)
+    }
+  }
+
+  // 确认替换当前路线（带质量确认门，会清空该项目的学习数据）
+  const handleReplaceRoadmap = async () => {
+    if (!projectId || !roadmap) return
+    if (!confirm('确认替换此路线？将清空该项目现有的学习进度、卡片、测验与记忆。')) return
+    setReplacing(true)
+    try {
+      const result = await put<{ audit?: { score: number; verdict: string; problems: string[]; changes: string[] } }>(`/api/projects/${projectId}/roadmap`, { roadmap })
+      addToast('✅ 路线已替换成功', 'success')
+      if (result?.audit) {
+        setAudit({ score: result.audit.score, verdict: result.audit.verdict, problems: result.audit.problems || [], changes: result.audit.changes || [] })
+      }
+    } catch (err: any) {
+      // 400：质量不足被拒
+      const detail = err?.response?.data?.detail
+      if (detail?.audit) {
+        setAudit({ score: detail.audit.score, verdict: detail.audit.verdict, problems: detail.audit.problems || [], changes: detail.audit.changes || [] })
+        addToast('❌ 路线质量不足，已拒绝替换：' + (detail.audit.problems || []).slice(0, 2).join('；'), 'error')
+      } else {
+        addToast('❌ 替换失败：' + String(err?.message || err), 'error')
+      }
+    } finally {
+      setReplacing(false)
     }
   }
 
@@ -196,11 +231,53 @@ export default function PathGenerator() {
             })}
           </div>
 
-          <div className="mt-6 p-4 rounded-lg bg-cyan-950/30 border border-cyan-900/40">
-            <div className="flex items-center justify-between text-xs text-gray-500 font-mono">
-              <span>💡 点击「返回修改」可调整参数重新生成</span>
-              <span>📚 共 {roadmap.stages.reduce((s, st) => s + st.nodes.length, 0)} 个知识点</span>
+          {/* 路线质量审计面板（P0-3） */}
+          {audit && (
+            <div className="mt-6 rounded-lg border p-4" style={{ borderColor: audit.score >= 80 ? 'hsl(var(--primary) / 0.3)' : 'rgba(239,68,68,0.3)' }}>
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-mono text-cyan-300">📊 路线质量审计</span>
+                <div className="flex items-center gap-3">
+                  <span className="text-sm font-mono font-bold" style={{ color: audit.score >= 80 ? '#34d399' : audit.score >= 60 ? '#fbbf24' : '#f87171' }}>
+                    {audit.score} 分
+                  </span>
+                  <span className={`text-xs font-mono px-2 py-0.5 rounded border ${audit.score >= 80 ? 'text-emerald-400 border-emerald-500/40' : audit.score >= 60 ? 'text-yellow-400 border-yellow-500/40' : 'text-red-400 border-red-500/40'}`}>
+                    {audit.verdict}
+                  </span>
+                </div>
+              </div>
+              {audit.problems.length > 0 && (
+                <ul className="space-y-1 mb-2">
+                  {audit.problems.slice(0, 5).map((p, i) => (
+                    <li key={i} className="text-xs text-amber-400/90 font-mono">⚠ {p}</li>
+                  ))}
+                </ul>
+              )}
+              {audit.changes.length > 0 && (
+                <div className="text-xs text-gray-500 font-mono">
+                  <span className="text-gray-400">建议：</span>{audit.changes.slice(0, 3).join('；')}
+                </div>
+              )}
             </div>
+          )}
+
+          {/* 确认替换此路线（P0-3） */}
+          <div className="mt-6 p-4 rounded-lg bg-cyan-950/30 border border-cyan-900/40">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="text-xs text-gray-500 font-mono">
+                <span>📚 共 {roadmap.stages.reduce((s, st) => s + st.nodes.length, 0)} 个知识点</span>
+                {projectId && <span className="ml-3 text-cyan-700">项目 #{projectId}</span>}
+              </div>
+              <button
+                onClick={handleReplaceRoadmap}
+                disabled={replacing || !projectId}
+                className="px-4 py-2 rounded-lg text-xs font-mono border border-amber-500/40 text-amber-400 hover:bg-amber-950/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                {replacing ? '⏳ 替换中...' : '⚠ 确认替换此路线'}
+              </button>
+            </div>
+            <p className="text-[10px] text-gray-600 font-mono mt-2">
+              确认替换将清空该项目现有的学习进度、复习卡片、测验记录与记忆，改用当前路线重新开始。
+            </p>
           </div>
         </div>
       </main>

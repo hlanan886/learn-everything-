@@ -3,7 +3,7 @@ import React from 'react'
 
 import { useState } from 'react'
 
-const STATUS_ICONS = {
+const STATUS_ICONS: Record<string, string> = {
   mastered: '✅',
   learning: '📖',
   skipped: '⏭',
@@ -19,7 +19,15 @@ const STATUS_COLORS: Record<string, string> = {
   weak: 'text-orange-400 bg-orange-950/30 border-orange-700/50',
 }
 
-export default function PrereqAccordion({ prerecs }: { prerecs: Array<{ id: number; code: string; title: string; status: string; mastery?: number } | { id: number; code: string; title: string; status: 'pending' | 'mastered' | 'learning' | 'weak' | 'skipped' }> }) {
+interface PrereqItem {
+  id: number
+  code: string
+  title: string
+  status: string
+  mastery?: number
+}
+
+export default function PrereqAccordion({ prerecs }: { prerecs: PrereqItem[] }) {
   const [isOpen, setIsOpen] = useState(false)
   const [expandedPrereq, setExpandedPrereq] = useState<number | null>(null)
 

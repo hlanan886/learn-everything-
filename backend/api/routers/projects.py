@@ -109,10 +109,73 @@ def get_project_roadmap(project_id: int, db: Session = Depends(get_db)):
     nodes = db.query(KnowledgeNode).filter(KnowledgeNode.project_id == project_id).all()
     return {
         "project_id": project_id,
-        "nodes": [{"id": n.id, "name": n.name, "code": n.code, "stage": n.stage,
-                    "status": n.status, "content": n.content[:200] if n.content else ""} for n in nodes],
+        "nodes": [{"id": n.id, "name": n.title, "code": n.code, "stage": n.stage,
+                    "status": n.status, "content": (n.content or n.description or "")[:200]} for n in nodes],
         "generated_at": datetime.utcnow().isoformat()
     }
+
+
+class RoadmapReplaceRequest(BaseModel):
+    roadmap: dict
+
+
+@router.put("/{project_id}/roadmap")
+def replace_project_roadmap_handler(
+    project_id: int,
+    request: RoadmapReplaceRequest,
+    force: bool = False,
+    db: Session = Depends(get_db),
+):
+    """覆盖项目路线，带质量确认门.
+
+    先用 _check_roadmap_quality 审计（免费，不花 LLM token）：
+    - score < 60（"需要重构"）→ 400 拒绝替换，返回 problems
+    - score >= 60 → 调 replace_project_roadmap 真正替换（会清空该项目的学习数据）
+    ?force=1 可跳过质量闸（仅开发调试用）
+
+    注意：replace_project_roadmap 内部使用 SQLModel Session API（.exec/.add），
+    而 get_db() 返回 SQLAlchemy Session（.query）。这里为替换操作单独开一个
+    SQLModel Session，避免 Session 类型不匹配。
+    """
+    from sqlmodel import Session as SQLModelSession
+    from learning_ext.db.engine import engine
+    from learning_ext.path_generator.service import (
+        _check_roadmap_quality,
+        replace_project_roadmap,
+    )
+
+    # 项目存在性检查（用 SQLModel Session 保持一致）
+    with SQLModelSession(engine) as sm_db:
+        project = sm_db.get(LearningProject, project_id)
+        if not project:
+            raise HTTPException(status_code=404, detail="项目不存在")
+
+        roadmap = request.roadmap
+        audit = _check_roadmap_quality(roadmap, project.topic)
+
+        # 质量门：score < 80（非"可以使用"）拒绝替换，避免劣质路线清空学习数据
+        # 注：_check_roadmap_quality 每个问题只扣 10 分，最低 60（"需要小修"），
+        # 故阈值取 80 才能拦住明显不合格的路线（节点过少/缺实践/缺阶段等）
+        if not force and audit.get("score", 0) < 80:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "message": "路线质量不足，已拒绝替换（避免清空学习数据）",
+                    "audit": audit,
+                },
+            )
+
+        # 真正替换（会清空该项目的学习数据/记忆/对话）
+        replaced = replace_project_roadmap(sm_db, project_id, roadmap)
+        return {
+            "success": True,
+            "audit": audit,
+            "replaced": {
+                "id": replaced.id,
+                "title": replaced.title,
+                "updated_at": datetime.utcnow().isoformat(),
+            },
+        }
 
 @router.get("/{project_id}/export")
 def export_project_roadmap(project_id: int, db: Session = Depends(get_db)):

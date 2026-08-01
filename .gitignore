@@ -22,6 +22,7 @@ node_modules/
 test_database.db
 chroma_db/
 *.db
+llm_config.json
 
 # ── 系统文件 ────────────────────────────────────────────
 .DS_Store

@@ -1,6 +1,6 @@
 """依赖注入模块 - FastAPI 的 DB session + 单用户上下文.
 
-从 config.py 读取数据库配置，保持一致性。
+从 learning_ext.db.engine 统一获取数据库引擎，保持一致性。
 """
 
 import os
@@ -8,18 +8,10 @@ from typing import Generator, Optional
 from sqlalchemy.orm import Session, sessionmaker
 from fastapi import Depends, HTTPException, Security
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
-from sqlalchemy import create_engine
 
-# ── 数据库引擎配置 ───────────────────────────────────────────────────
-# 优先使用 config.py 中的 Settings.database_url，回退到环境变量或默认值
-try:
-    from backend.config import settings
-    database_url = settings.database_url
-except Exception:
-    # 如果无法导入 config（如 init_db.py 运行时），使用环境变量回退
-    database_url = os.getenv("DATABASE_URL", "sqlite:///./test_database.db")
+# ── 统一数据库引擎（来源: learning_ext.db.engine，读根 .env 的 DATABASE_URL）──
+from learning_ext.db.engine import engine
 
-engine = create_engine(database_url, connect_args={"check_same_thread": False})
 LocalSession = sessionmaker(bind=engine)
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")

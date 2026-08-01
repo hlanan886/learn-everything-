@@ -4,11 +4,12 @@ import React from 'react'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import {
   MessageCircle, Send, Sparkles, Volume2, Mic, CheckCircle, Clock,
-  User2, Copy, Edit3, Trash2, RotateCw, ChevronDown, ChevronUp
+  User2, Copy, Edit3, Trash2, RotateCw, ChevronDown, ChevronUp, Layers
 } from 'lucide-react'
+import { chatApi } from '@/lib/api'
 
 type MessageRole = 'user' | 'assistant' | 'system'
-type ChatMode = 'chat' | 'feynman' | 'socrates'
+type ChatMode = 'chat' | 'feynman' | 'socrates' | 'multi'
 type ThinkingState = 'idle' | 'processing' | 'thinking'
 
 interface ChatMessage {
@@ -70,9 +71,10 @@ export default function Chatbot({ projectId, nodeId, workbenchState }: {
     { value: 'chat', label: '普通答疑', icon: MessageCircle, desc: 'AI 直接解答你的问题' },
     { value: 'feynman', label: '费曼教学', icon: User2, desc: '通过提问引导你讲解知识要点' },
     { value: 'socrates', label: '苏格拉底启发', icon: Sparkles, desc: '用提问方式启发你独立思考' },
+    { value: 'multi', label: '多Agent协作', icon: Layers, desc: 'Planner→Teacher→Critic→Tutor 链式深度分析' },
   ] as const
 
-  // Handle form submission
+  // Handle form submission — 真实调用后端（SSE 流式，失败降级整段）
   const handleSubmit = useCallback(async (e: React.FormEvent) => {
     e.preventDefault()
     if (!input.trim() || !nodeId || isSending) return
@@ -90,59 +92,133 @@ export default function Chatbot({ projectId, nodeId, workbenchState }: {
     setIsSending(true)
 
     // Show thinking state temporarily
+    const thinkingId = 'thinking-' + Date.now()
     setMessages(prev => [...prev, {
-      id: 'thinking-' + Date.now(),
+      id: thinkingId,
       role: 'assistant',
-      content: '正在思考...',
+      content: '',
       timestamp: Date.now(),
       isTyping: true
     }])
 
+    // 构建对话历史（不含 thinking 占位）
+    const history = messages
+      .filter(m => m.role === 'user' || m.role === 'assistant')
+      .filter(m => !m.isTyping)
+      .slice(-8)
+      .map(m => ({ role: m.role, content: m.content }))
+
+    // 尝试 SSE 流式
     try {
-      // This would be replaced with actual API call when backend is ready
-      // For now, simulate response
-      await new Promise(resolve => setTimeout(resolve, 1000 + Math.random() * 2000))
+      const controller = new AbortController()
+      abortController.current = controller
 
-      // Remove typing indicator
-      setMessages(prev => prev.filter(m => !m.isTyping))
+      // 流式端点
+      const resp = await fetch('/api/chat/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          project_id: projectId,
+          node_id: nodeId,
+          message: input,
+          mode,
+          history,
+        }),
+        signal: controller.signal,
+      })
 
-      // Generate mock response based on mode and question
-      let response = ''
-      switch (mode) {
-        case 'chat':
-          response = `关于「${workbenchState?.currentNode?.title || '这个知识点'}」的问题：${input}\n\n💡 这是一个很好的问题！在 AI 模型完善后，我将在这里给出详细解答。你可以尝试先思考这个问题的关键点，或者使用费曼模式来深入理解。\n\n如需更多帮助，可以点击右下角的"..."按钮切换不同的对话模式。`
-          break
-        case 'feynman':
-          response = `很好！让我们试试费曼学习法。为了更好地理解「${workbenchState?.currentNode?.title || '这个概念'}」，你能用自己的话解释一下：\n\n1. 你认为这个知识点的核心是什么？\n2. 如果要用一个生活中的例子来类比，你会怎么说？\n3. 目前有哪些地方是你觉得不太清楚的？\n\n告诉我你的想法，我会继续引导你深入思考。`
-          break
-        case 'socrates':
-          response = `让我问你几个小问题，一起来探索答案吧：\n\n🤔 你觉得这个知识点主要解决什么问题？\n🤔 它和你之前学过的哪些内容有关联？\n🤔 如果让你向别人解释这个概念，你会从哪方面开始？\n\n这些问题的答案可能就在你心里，我们一起把它挖掘出来。`
-          break
-        default:
-          response = `收到关于「${workbenchState?.currentNode?.title || '这个主题'}」的提问：${input}\n\n感谢你的思考！在完整的 AI 系统支持下，我将在稍后为你提供专业而深入的解答。保持这种主动探索的学习态度非常棒！`
+      if (!resp.ok || !resp.body) {
+        throw new Error(`HTTP ${resp.status}`)
       }
 
-      const assistantMessage: ChatMessage = {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        content: response,
-        timestamp: Date.now(),
-        mode
+      const reader = resp.body.getReader()
+      const decoder = new TextDecoder()
+      let full = ''
+
+      // 用 thinking 占位承载流式内容
+      setMessages(prev => prev.map(m =>
+        m.id === thinkingId ? { ...m, content: '', isTyping: false } : m
+      ))
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        const text = decoder.decode(value, { stream: true })
+        // 解析 SSE：data: xxx
+        for (const line of text.split('\n')) {
+          const trimmed = line.trim()
+          if (!trimmed.startsWith('data:')) continue
+          const payload = trimmed.slice(5).trim()
+          if (payload === '[DONE]' || payload === '[ERROR]') continue
+          if (payload === '[ERROR]') {
+            throw new Error('流式生成失败')
+          }
+          full += payload
+          const snapshot = full
+          setMessages(prev => prev.map(m =>
+            m.id === thinkingId ? { ...m, content: snapshot } : m
+          ))
+        }
       }
 
-      setMessages(prev => [...prev, assistantMessage])
+      if (!full.trim()) {
+        throw new Error('模型返回为空')
+      }
+
+      // 流式完成：把 thinking 占位转成正式 assistant 消息
+      setMessages(prev => prev.map(m =>
+        m.id === thinkingId
+          ? { ...m, id: 'assistant-' + Date.now(), content: full, isTyping: false, mode }
+          : m
+      ))
     } catch (error: any) {
-      console.error('Chat error:', error)
-      setMessages(prev => [...prev, {
-        id: 'error-' + Date.now(),
-        role: 'assistant',
-        content: `❌ 连接失败：${error?.message || '请检查后端服务是否已启动'}`,
-        timestamp: Date.now()
-      }])
+      // 流式失败 → 移除 thinking 占位，降级整段调用
+      setMessages(prev => prev.filter(m => m.id !== thinkingId))
+      console.error('SSE 流式失败，降级整段:', error)
+      try {
+        const result = await chatApi.sendMessage(projectId || 0, nodeId, input, mode, history)
+        const assistantMessage: ChatMessage = {
+          id: 'assistant-' + Date.now(),
+          role: 'assistant',
+          content: result.reply,
+          timestamp: Date.now(),
+          mode
+        }
+        setMessages(prev => [...prev, assistantMessage])
+      } catch (err2: any) {
+        setMessages(prev => [...prev, {
+          id: 'error-' + Date.now(),
+          role: 'assistant',
+          content: `❌ 连接失败：${err2?.message || '请检查后端服务是否已启动、是否已配置 API Key'}`,
+          timestamp: Date.now()
+        }])
+      }
     } finally {
       setIsSending(false)
+      abortController.current = null
     }
-  }, [input, nodeId, isSending, mode, workbenchState?.currentNode?.title])
+  }, [input, nodeId, isSending, mode, projectId, messages])
+
+  // 结束费曼并总结 → 触发记忆提取
+  const handleExtractMemories = useCallback(async () => {
+    if (!nodeId || !projectId) return
+    try {
+      const res = await chatApi.extractMemories('feynman', projectId, nodeId)
+      setMessages(prev => [...prev, {
+        id: 'extract-' + Date.now(),
+        role: 'system',
+        content: `✅ 已从对话中提取 ${res.extracted} 条记忆，将用于个性化后续学习`,
+        timestamp: Date.now()
+      }])
+    } catch (err: any) {
+      setMessages(prev => [...prev, {
+        id: 'extract-err-' + Date.now(),
+        role: 'system',
+        content: `⚠️ 记忆提取失败：${err?.message || '请先进行几轮对话'}（若为接口未就绪，属正常）`,
+        timestamp: Date.now()
+      }])
+    }
+  }, [nodeId, projectId])
 
   // Copy message handler
   const copyMessage = (content: string) => {
@@ -328,6 +404,15 @@ export default function Chatbot({ projectId, nodeId, workbenchState }: {
             当前模式：<span className="text-cyan-400">{MODES.find(m => m.value === mode)?.label || '普通答疑'}</span>
           </span>
           <div className="flex gap-2">
+            {(mode === 'feynman' || mode === 'chat') && (
+              <button
+                onClick={handleExtractMemories}
+                className="px-2.5 py-1.5 rounded border border-cyan-900/40 text-[10px] font-mono text-cyan-500 hover:bg-cyan-950/30 hover:text-cyan-300 transition-all"
+                title="结束并总结，提取学习记忆"
+              >
+                🧠 总结
+              </button>
+            )}
             <button
               onClick={saveConversation}
               className="px-2.5 py-1.5 rounded border border-cyan-900/40 text-[10px] font-mono text-gray-500 hover:bg-cyan-950/30 hover:text-gray-300 transition-all"

@@ -34,16 +34,16 @@ export default function Quiz() {
           </div>
 
           <div className="space-y-3 mb-8">
-            <button onClick={() => handleAnswer(false)} variant="outline" size="sm" className="w-full justify-start border-accent/30 text-accent hover:bg-accent/10">
+            <button onClick={() => handleAnswer(false)} className="w-full justify-start border-accent/30 text-accent hover:bg-accent/10">
               A. 用于处理副作用的函数
             </button>
-            <button onClick={() => handleAnswer(true)} variant="outline" size="sm" className="w-full justify-start border-accent/30 text-accent hover:bg-accent/10">
+            <button onClick={() => handleAnswer(true)} className="w-full justify-start border-accent/30 text-accent hover:bg-accent/10">
               B. 在函数组件中使用 state 和其他 React 特性的钩子
             </button>
-            <button onClick={() => handleAnswer(false)} variant="outline" size="sm" className="w-full justify-start border-accent/30 text-accent hover:bg-accent/10">
+            <button onClick={() => handleAnswer(false)} className="w-full justify-start border-accent/30 text-accent hover:bg-accent/10">
               C. 用于优化组件性能的工具
             </button>
-            <button onClick={() => handleAnswer(false)} variant="outline" size="sm" className="w-full justify-start border-accent/30 text-accent hover:bg-accent/10">
+            <button onClick={() => handleAnswer(false)} className="w-full justify-start border-accent/30 text-accent hover:bg-accent/10">
               D. 用于连接后端 API 的方法
             </button>
           </div>

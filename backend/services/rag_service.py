@@ -515,6 +515,40 @@ class RAGService:
                 embedding_model=self.embedding_model
             )
 
+    def list_files(self) -> list[dict]:
+        """列出已入库文件（从向量库元数据聚合去重）.
+
+        Returns:
+            [{"file_name", "file_type", "chunk_count", "uploaded_at"}, ...]
+            按 uploaded_at 倒序。
+        """
+        try:
+            vector_store = self._get_or_create_vector_store()
+            # 拉取集合元数据（limit 较大以覆盖全部文件）
+            data = vector_store.get(include=["metadatas"], limit=100000)
+            metas = data.get("metadatas") or []
+            # 按 file_name 聚合
+            by_file: dict[str, dict] = {}
+            for m in metas:
+                if not m:
+                    continue
+                fname = m.get("file_name") or m.get("source") or "未知文件"
+                entry = by_file.setdefault(fname, {
+                    "file_name": fname,
+                    "file_type": m.get("file_type", ""),
+                    "chunk_count": 0,
+                    "uploaded_at": m.get("uploaded_at", ""),
+                })
+                entry["chunk_count"] += 1
+                if m.get("uploaded_at"):
+                    entry["uploaded_at"] = m["uploaded_at"]
+            files = list(by_file.values())
+            files.sort(key=lambda f: f["uploaded_at"], reverse=True)
+            return files
+        except Exception as e:
+            logger.error("列出文件失败: %s", e)
+            return []
+
     async def reset_index(self) -> bool:
         """重置向量索引（清空所有内容）."""
         async with self._lock:

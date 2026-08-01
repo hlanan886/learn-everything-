@@ -10,4 +10,7 @@ from . import quiz
 from . import study
 from . import rag
 from . import auth
+from . import chat
+from . import dashboard
+from . import config
 

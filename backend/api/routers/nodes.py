@@ -73,9 +73,22 @@ def list_nodes(project_id: int, db: Session = Depends(get_db)):
     } for n in nodes]
 
 @router.patch("/{node_id}/status", response_model=NodeResponse)
-def update_node_status(node_id: int, stage: Optional[int] = None, status: Optional[str] = None,
+def update_node_status(node_id: int, payload: Optional[dict] = None,
+                       stage: Optional[int] = None, status: Optional[str] = None,
                        db: Session = Depends(get_db)):
-    """更新节点状态."""
+    """更新节点状态.
+
+    支持两种传参方式（兼容前端 body 与旧 query）：
+        - body: {"stage": 2} 或 {"status": "active"}
+        - query: ?stage=2 或 ?status=active
+    """
+    # body 优先（前端经 patch() 发送 body）
+    if payload is not None:
+        if "stage" in payload:
+            stage = payload.get("stage")
+        if "status" in payload:
+            status = payload.get("status")
+
     node = db.query(KnowledgeNode).get(node_id)
     if not node or node.status != "active":
         raise HTTPException(status_code=404, detail="节点不存在或未激活")
@@ -100,14 +113,33 @@ def update_node_status(node_id: int, stage: Optional[int] = None, status: Option
 
 
 @router.post("/{node_id}/regenerate")
-def regenerate_node_content(node_id: int, db: Session = Depends(get_db)):
+def regenerate_node_content(node_id: int, force: bool = False, db: Session = Depends(get_db)):
+    """重新生成节点教学内容（真实 AI 生成，P2-3 修复桩代码）."""
+    from learning_ext.progress.study import generate_node_summary_to_db
+    from learning_ext.db.models import LearningProject
+
     node = db.query(KnowledgeNode).get(node_id)
     if not node:
         raise HTTPException(status_code=404, detail="节点不存在")
-    node.content = node.content or f"重新生成 {node.name} 的教学内容（待 AI 模型接入后自动填充）"
-    db.commit()
+
+    # 需要项目主题（topic）作为生成上下文
+    project = db.query(LearningProject).get(node.project_id) if node.project_id else None
+    topic = project.topic if project else (node.title or "")
+
+    # 调真实 AI 生成并落库（force=True 强制重新生成）
+    ok = generate_node_summary_to_db(node_id, topic, force=True)
     db.refresh(node)
-    return {"success": True, "node_id": node.id, "message": "节点内容已标记为重新生成"}
+    if not ok:
+        raise HTTPException(
+            status_code=500,
+            detail="内容生成失败：请确认已配置 API Key、模型可用且能访问",
+        )
+    return {
+        "success": True,
+        "node_id": node.id,
+        "content_length": len(node.description or ""),
+        "message": "节点内容已重新生成",
+    }
 
 
 @router.put("/{node_id}/note")

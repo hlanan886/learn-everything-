@@ -13,11 +13,11 @@ sys.path.insert(0, BASE_DIR)
 
 try:
     from backend.config import settings
-    database_url = settings.database_url or "sqlite:///./test_database.db"
+    database_url = settings.database_url or "sqlite:///D:/learn-everything-main/test_database.db"
     print(f"📍 从 config 获取数据库地址: {database_url}")
 except Exception as e:
     print(f"⚠️ 无法从 config 加载: {e}, 使用默认值")
-    database_url = "sqlite:///./test_database.db"
+    database_url = "sqlite:///D:/learn-everything-main/test_database.db"
 
 # 确保向量数据库目录存在（如果配置了）
 try:

@@ -191,6 +191,7 @@ def generate_node_summary(
     try:
         from learning_ext.memory.service import MemoryService
         from learning_ext.memory.provider import SQLiteMemoryProvider
+        from learning_ext.db.engine import engine
 
         mem_svc = MemoryService(SQLiteMemoryProvider(engine))
         user_profile = mem_svc.build_context_for_chat(
@@ -438,7 +439,7 @@ def generate_practice_lesson_to_db(
 ) -> bool:
     """Generate and persist a practical lesson for a node."""
     try:
-        from ktem.db.engine import engine as _engine
+        from learning_ext.db.engine import engine as _engine
 
         with Session(_engine) as session:
             node = session.get(KnowledgeNode, node_id)
@@ -587,7 +588,7 @@ def generate_node_summary_to_db(
         True 成功/已存在, False 失败
     """
     try:
-        from ktem.db.engine import engine as _engine
+        from learning_ext.db.engine import engine as _engine
 
         with Session(_engine) as s:
             node = s.get(KnowledgeNode, node_id)
@@ -720,7 +721,7 @@ def regenerate_all_content(
     Returns:
         {"total": N, "queued": M, "skipped": K, "details": [...]}
     """
-    from ktem.db.engine import engine as _engine
+    from learning_ext.db.engine import engine as _engine
 
     result = {"total": 0, "queued": 0, "skipped": 0, "details": []}
     with Session(_engine) as session:

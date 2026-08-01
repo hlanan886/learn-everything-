@@ -60,30 +60,67 @@ def _parse_env_file() -> dict:
 
 
 def _load_config() -> dict:
-    """加载 LLM 配置 (.env 文件 + 环境变量，带缓存)"""
+    """加载 LLM 配置 (运行时配置 → 环境变量/.env，带缓存)
+
+    配置来源优先级（高 → 低）：
+        1. config_store 运行时配置（前端经 POST /api/config/llm 传入）
+        2. backend.config.settings（根 .env）
+        3. 进程环境变量 / 根目录 .env（兼容旧配置）
+    """
     now = time.time()
     if now - _cache["ts"] < _CACHE_TTL and _cache["data"]:
         return _cache["data"]
 
+    # 1. 运行时配置（最高优先级，前端传入）
+    try:
+        from learning_ext.config_store import get_config
+        runtime = get_config()
+    except Exception:
+        runtime = {}
+
+    # 2. 后端 settings（根 .env）
+    try:
+        from backend.config import settings
+        settings_api_key = settings.openai_api_key or ""
+        settings_model = settings.llm_model_name or ""
+    except Exception:
+        settings_api_key = ""
+        settings_model = ""
+
+    # 3. 兼容：kotaemon/.env（若存在）+ 进程环境变量
     file_cfg = _parse_env_file()
+    env_api_key = file_cfg.get("OPENAI_API_KEY") or os.environ.get("OPENAI_API_KEY", "")
+    env_base_url = (
+        file_cfg.get("OPENAI_API_BASE")
+        or os.environ.get("OPENAI_API_BASE", "")
+    )
+    env_chat_model = (
+        file_cfg.get("OPENAI_CHAT_MODEL")
+        or os.environ.get("OPENAI_CHAT_MODEL", "")
+    )
+    env_embed_model = (
+        file_cfg.get("OPENAI_EMBEDDINGS_MODEL")
+        or os.environ.get("OPENAI_EMBEDDINGS_MODEL", "")
+    )
+
+    def _first(*candidates) -> str:
+        """返回第一个非空候选值."""
+        for c in candidates:
+            if c:
+                return c
+        return ""
+
     cfg = {
-        "api_key": (
-            file_cfg.get("OPENAI_API_KEY") or os.environ.get("OPENAI_API_KEY", "")
+        # api_key：运行时配置 → 后端 settings → 环境/.env
+        "api_key": _first(runtime.get("api_key"), settings_api_key, env_api_key),
+        # base_url：运行时配置 → 环境/.env → OpenAI 默认
+        "base_url": _first(runtime.get("base_url"), env_base_url, "https://api.openai.com/v1"),
+        # chat_model：运行时配置 → 后端 settings → 环境/.env → gpt-4o-mini
+        "chat_model": _first(
+            runtime.get("chat_model"), settings_model, env_chat_model, "gpt-4o-mini"
         ),
-        "base_url": (
-            file_cfg.get("OPENAI_API_BASE")
-            or os.environ.get("OPENAI_API_BASE", "")
-            or "https://api.openai.com/v1"
-        ),
-        "chat_model": (
-            file_cfg.get("OPENAI_CHAT_MODEL")
-            or os.environ.get("OPENAI_CHAT_MODEL", "")
-            or "gpt-4o-mini"
-        ),
-        "embed_model": (
-            file_cfg.get("OPENAI_EMBEDDINGS_MODEL")
-            or os.environ.get("OPENAI_EMBEDDINGS_MODEL", "")
-        ),
+        # embed_model：运行时配置 → 环境/.env
+        "embed_model": _first(runtime.get("embed_model"), env_embed_model),
     }
     # 过滤占位符
     if "请在UI" in cfg["api_key"] or "YOUR" in cfg["api_key"]:
@@ -122,7 +159,7 @@ def chat(
 
     log = logging.getLogger("learning_ext.llm")
 
-    # 安全护栏：输入过滤 + 限流
+    # 安全护栏：输入过滤 + 限流（失败不阻塞主流程，但记录日志便于排查）
     try:
         from learning_ext.safety.filters import RateLimiter, sanitize_input
         prompt = sanitize_input(prompt)
@@ -131,8 +168,10 @@ def chat(
             raise RuntimeError(
                 "调用过于频繁 (超过 60 次/分钟)，请稍后再试。"
             )
-    except Exception:
-        pass  # 安全层不影响主流程
+    except RuntimeError:
+        raise  # 限流拒绝是明确错误，需抛出
+    except Exception as e:
+        log.warning("安全层初始化失败（不阻塞主流程）: %s", e)
 
     start = time.time()
     success = False
@@ -169,7 +208,9 @@ def chat(
                         f"请到「⚡ 模型配置」检查模型名 (DeepSeek 应为 deepseek-chat)。"
                     )
                 success = True
-                return content
+                # 输出验证：空/过短内容降级为提示（validate_output）
+                from learning_ext.safety.filters import validate_output
+                return validate_output(content)
             except RuntimeError:
                 raise  # 空回复不重试, 直接抛
             except Exception as e:
@@ -188,6 +229,19 @@ def chat(
                     )
                 )
                 if not retryable or attempt == retries:
+                    # 上下文/输出长度超限类错误：给出明确中文可操作提示
+                    _err_str = str(e).lower()
+                    if any(
+                        kw in _err_str
+                        for kw in ("context_length", "max_tokens", "token limit",
+                                   "maximum context", "input is too long",
+                                   "too many tokens", "length")
+                    ):
+                        raise RuntimeError(
+                            "当前模型上下文/输出长度不足，无法一次生成完整内容。"
+                            "请到「⚡ 模型配置」切换支持更长上下文的模型，"
+                            "或在设置中调低生成长度。"
+                        ) from e
                     raise
                 wait = 2**attempt  # 1s, 2s, 4s
                 log.warning(

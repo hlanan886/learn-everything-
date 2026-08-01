@@ -1,4 +1,4 @@
-.PHONY: all up db-init down status help
+.PHONY: all up db-init down status test test-backend help
 
 all: up
 
@@ -27,6 +27,14 @@ status:
 	@echo "Backend:  $$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/ 2>/dev/null || echo 'stopped')"
 	@echo "Frontend: $$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/ 2>/dev/null || echo 'stopped')"
 
+## test        — Run backend unit tests
+test: test-backend
+
+## test-backend — Run pytest backend/tests
+test-backend:
+	@echo "🧪 Running backend tests..."
+	@cd backend && python -m pytest tests/ -v
+
 ## help        — Show available targets
 help:
 	@echo "LearnEverything Makefile"
@@ -36,4 +44,5 @@ help:
 	@echo "  make db-init   - Initialize database tables only"
 	@echo "  make down      - Stop all services"
 	@echo "  make status    - Check running services"
+	@echo "  make test      - Run backend unit tests"
 	@echo "  make help      - Show this help"

@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     chunk_overlap: int = int(os.getenv("CHUNK_OVERLAP", "100"))
 
     # ── 数据库配置 ────────────────────────────────────────────────────
-    database_url: str = os.getenv("DATABASE_URL", "sqlite:///./test_database.db")
+    database_url: str = os.getenv("DATABASE_URL", "sqlite:///D:/learn-everything-main/test_database.db")
 
     # ── 环境标志 ─────────────────────────────────────────────────────
     ENV: str = os.getenv("ENV", "development")

@@ -46,7 +46,7 @@ export default function WelcomeModal({ onClose }: WelcomeModalProps) {
     if (mounted && primaryButtonRef.current && !hasFocusedRef.current) {
       requestAnimationFrame(() => {
         try {
-          primaryButtonRef.current.focus()
+          primaryButtonRef.current?.focus()
         } catch { /* silent fail */ }
         hasFocusedRef.current = true
       })
@@ -197,7 +197,7 @@ const style = `
 
 if (typeof window !== 'undefined') {
   const head = document.head
-  let styleEl = head.querySelector('style[data-workbench-welcome]')
+  let styleEl = head.querySelector<HTMLStyleElement>('style[data-workbench-welcome]')
   if (!styleEl) {
     styleEl = document.createElement('style')
     styleEl.dataset.workbenchWelcome = 'true'

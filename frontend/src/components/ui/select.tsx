@@ -35,7 +35,7 @@ const Select = ({ value, onChange, children }: SelectProps) => {
     const label = child.props.children as string
     const valueChild = child.props.value || label
     return { value: valueChild as string, label }
-  }).filter(Boolean)
+  }).filter((o): o is { value: string; label: string } => o !== null)
 
   return (
     <div className="relative">

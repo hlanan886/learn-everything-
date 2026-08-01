@@ -4,7 +4,8 @@ import React from 'react'
 import { type InputHTMLAttributes, forwardRef } from 'react'
 // 
 // 定义组件接口，继承 HTML input 属性并添加额外 props
-interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
+// 注：排除父类的 size（HTML 的 size 是 number），自定义为 sm/md/lg
+interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> {
   variant?: 'default' | 'terminal'
   size?: 'sm' | 'md' | 'lg'
 }
@@ -17,11 +18,11 @@ const Input = forwardRef<HTMLInputElement, InputProps>((props, ref) => {
   let variantClasses = ''
   let sizeClasses = ''
 
-  // Variant styles
+  // Variant styles — 提亮底色与边框，保证输入框边界可见（P0-4 明暗对比优化）
   if (variant === 'terminal') {
-    variantClasses = 'bg-secondary/40 border border-border/40 text-foreground'
+    variantClasses = 'bg-secondary/60 border border-border/60 text-foreground placeholder:text-muted-foreground'
   } else {
-    variantClasses = 'bg-background border border-border/30 text-foreground focus:border-primary focus:ring-primary/50'
+    variantClasses = 'bg-secondary/50 border border-border/60 text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-primary/70'
   }
 
   // Size styles
